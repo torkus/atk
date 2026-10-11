@@ -158,7 +158,7 @@ func MainLoop(fn func()) {
 	if fn != nil {
 		fn()
 	}
-	C.Tk_MainLoop()
+	main_loop()
 	mainLoopThreadId = nil
 }
 
