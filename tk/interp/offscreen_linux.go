@@ -59,6 +59,7 @@ static offscreen_t os_windows[OFFSCREEN_MAX];
 static int os_count;
 static long os_last_copy_ms;
 static int os_copy_timer_pending;
+static int os_drag_motions; // pointer motions with a button held since the last copy
 
 static long _c_offscreen_now_ms(void)
 {
@@ -129,6 +130,8 @@ static void _c_offscreen_copy(offscreen_t *os)
 {
 	XWindowAttributes attrs;
 	if (!XGetWindowAttributes(os_display, os->win, &attrs) || attrs.map_state != IsViewable) {
+		// nothing to copy until it is shown again, which marks it dirty, see `MapNotify`
+		os->dirty = 0;
 		return;
 	}
 	OFFSCREEN_LOG("copy %lx, %dx%d at %d,%d", os->win, attrs.width, attrs.height, attrs.x, attrs.y);
@@ -183,6 +186,7 @@ static void _c_offscreen_copy_dirty(void)
 	}
 	XFlush(os_display);
 	os_last_copy_ms = now;
+	os_drag_motions = 0;
 }
 
 // forgets `os`, freeing what it holds. the redirected window is gone or going.
@@ -210,6 +214,11 @@ static int _c_offscreen_event(ClientData data, XEvent *event)
 	}
 	offscreen_t *os;
 	switch (event->type) {
+	case MotionNotify:
+		if (event->xmotion.state & (Button1Mask | Button2Mask | Button3Mask)) {
+			os_drag_motions++;
+		}
+		break;
 	case Expose:
 		for (int i = 0; i < os_count; i++) {
 			if (os_windows[i].overlay == event->xexpose.window) {
@@ -303,14 +312,28 @@ static int _c_offscreen_add(Tcl_Interp *interp, Window win)
 // finished until they have been handled. the sync rounds are bounded, so a stream of
 // events cannot keep the loop from its copy point for long.
 //
-// a change is always drained in full before it is copied, however long it takes: a copy
-// made part way through shows a half-painted table, which is what all this is for. a
-// drag that repaints on every motion therefore only shows its progress between motions,
-// and the table's own drags are kept cheap enough for that, see the tablelist patches.
+// a change is drained in full before it is copied, however long it takes: a copy made
+// part way through shows a half-painted table, which is what all this is for. the one
+// exception is a drag: while a pointer button is held and motions keep coming, such as a
+// scroll bar being dragged, the loop may never fall idle, and Tk paints only when it
+// does. so once a frame has passed since the last copy, the drain runs the idle
+// callbacks, which is where Tk paints, waits for the server to finish, and stops for a
+// copy. the state painted is whole: every event handler has run to completion. nothing
+// but a drag triggers this, so a click that expands a row is still copied once, whole.
 static void _c_offscreen_drain(void)
 {
 	for (int round = 0; round < 3; round++) {
 		while (Tcl_DoOneEvent(TCL_ALL_EVENTS | TCL_DONT_WAIT)) {
+			if (os_drag_motions > 0 && _c_offscreen_now_ms() - os_last_copy_ms >= OFFSCREEN_COPY_MS) {
+				while (Tcl_DoOneEvent(TCL_IDLE_EVENTS | TCL_DONT_WAIT)) {
+				}
+				XSync(os_display, False);
+				for (int i = 0; i < os_count; i++) {
+					os_windows[i].dirty = 1;
+				}
+				OFFSCREEN_LOG("drain stops for a copy after %d drag motions", os_drag_motions);
+				return;
+			}
 		}
 		if (os_count == 0 || Tk_GetNumMainWindows() == 0 || !_c_offscreen_any_dirty()) {
 			return;
