@@ -131,6 +131,7 @@ static void _c_offscreen_copy(offscreen_t *os)
 	XWindowAttributes attrs;
 	if (!XGetWindowAttributes(os_display, os->win, &attrs) || attrs.map_state != IsViewable) {
 		// nothing to copy until it is shown again, which marks it dirty, see `MapNotify`
+		OFFSCREEN_LOG("%lx not viewable, map state %d", os->win, attrs.map_state);
 		os->dirty = 0;
 		return;
 	}
@@ -258,11 +259,15 @@ static int _c_offscreen_event(ClientData data, XEvent *event)
 	return 0;
 }
 
-// moves the X window `win` off screen, see the file comment.
+// moves the X window `win` off screen, see the file comment. a window already off
+// screen is left as it is.
 // returns 0 when the display cannot do it or the table of windows is full.
 static int _c_offscreen_add(Tcl_Interp *interp, Window win)
 {
-	if (!_c_offscreen_init(interp) || os_count == OFFSCREEN_MAX || _c_offscreen_find(win) != NULL) {
+	if (_c_offscreen_find(win) != NULL) {
+		return 1;
+	}
+	if (!_c_offscreen_init(interp) || os_count == OFFSCREEN_MAX) {
 		return 0;
 	}
 	XWindowAttributes attrs;
@@ -338,9 +343,7 @@ static void _c_offscreen_drain(void)
 		if (os_count == 0 || Tk_GetNumMainWindows() == 0 || !_c_offscreen_any_dirty()) {
 			return;
 		}
-		long before = _c_offscreen_now_ms();
 		XSync(os_display, False);
-		OFFSCREEN_LOG("sync took %ldms", _c_offscreen_now_ms() - before);
 		if (XEventsQueued(os_display, QueuedAlready) == 0) {
 			return;
 		}
@@ -375,7 +378,8 @@ func (p *Interp) OffscreenSupported() bool {
 
 // moves the X window with id `window_id` off screen: Tk paints it unseen and the result
 // is copied on screen once per event loop pass.
-// returns false when the display does not support it, or the window is already off screen.
+// returns false when the display does not support it. a window already off screen is
+// left as it is, which is a success.
 // must be called on the Tk thread, with the window already created.
 func (p *Interp) OffscreenWindow(window_id uint64) bool {
 	return C._c_offscreen_add(p.interp, C.Window(window_id)) != 0
