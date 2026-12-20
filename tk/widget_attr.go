@@ -3,7 +3,7 @@
 package tk
 
 import (
-	"fmt"
+	"strconv"
 )
 
 // widget attribute
@@ -68,13 +68,14 @@ func WidgetAttrPaddingN(padx int, pady int) *WidgetAttr {
 	return &WidgetAttr{"padding", Pad{padx, pady}}
 }
 
-func checkPaddingScript(ttk bool, attr *WidgetAttr) string {
+// returns a `Pad` attribute as padding options for a ttk or tk widget, or "" for any other value.
+func quote_padding(ttk bool, attr *WidgetAttr) string {
 	if pad, ok := attr.Value.(Pad); ok {
+		x, y := strconv.Itoa(pad.X), strconv.Itoa(pad.Y)
 		if ttk {
-			return fmt.Sprintf("-padding {%v %v}", pad.X, pad.Y)
-		} else {
-			return fmt.Sprintf("-padx {%v} -pady {%v}", pad.X, pad.Y)
+			return "-padding [list " + x + " " + y + "]"
 		}
+		return "-padx " + x + " -pady " + y
 	}
 	return ""
 }

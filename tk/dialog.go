@@ -13,7 +13,7 @@ func ChooseColor(parent Widget, title string, initcolor string) (string, error) 
 		script += " -parent " + parent.Id()
 	}
 	if initcolor != "" {
-		script += " -initialcolor " + initcolor
+		script += " -initialcolor " + Quote(initcolor)
 	}
 	if title != "" {
 		setObjText("atk_tmp_title", title)
@@ -51,6 +51,16 @@ func (v FileType) String() string {
 	return fmt.Sprintf("{%v} {%v}", v.Info, v.Ext)
 }
 
+// sets the Tcl variable `atk_tmp_filetypes` to the list of {info ext} pairs in
+// `filetypes`, built as list data so any text in them stays data.
+func set_file_types(filetypes []FileType) {
+	eval("set atk_tmp_filetypes {}")
+	for _, v := range filetypes {
+		setObjTextList("atk_tmp_filetype", []string{v.Info, v.Ext})
+		eval("lappend atk_tmp_filetypes $atk_tmp_filetype")
+	}
+}
+
 // tk_getOpenFile, tk_getSaveFile — pop up a dialog box for the user to select a file to open or save.
 func GetOpenFile(parent Widget, title string, filetypes []FileType, initialdir string, initialfile string) (string, error) {
 	script := fmt.Sprintf("tk_getOpenFile")
@@ -58,11 +68,7 @@ func GetOpenFile(parent Widget, title string, filetypes []FileType, initialdir s
 		script += " -parent " + parent.Id()
 	}
 	if filetypes != nil {
-		var info []string
-		for _, v := range filetypes {
-			info = append(info, v.String())
-		}
-		setObjTextList("atk_tmp_filetypes", info)
+		set_file_types(filetypes)
 		script += " -filetypes $atk_tmp_filetypes"
 	}
 	if initialdir != "" {
@@ -86,11 +92,7 @@ func GetOpenMultipleFile(parent Widget, title string, filetypes []FileType, init
 		script += " -parent " + parent.Id()
 	}
 	if filetypes != nil {
-		var info []string
-		for _, v := range filetypes {
-			info = append(info, v.String())
-		}
-		setObjTextList("atk_tmp_filetypes", info)
+		set_file_types(filetypes)
 		script += " -filetypes $atk_tmp_filetypes"
 	}
 	if initialdir != "" {
@@ -123,11 +125,7 @@ func GetSaveFile(parent Widget, title string, confirmoverwrite bool, defaultexte
 		script += " -defaultextension $atk_tmp_defaultextension"
 	}
 	if filetypes != nil {
-		var info []string
-		for _, v := range filetypes {
-			info = append(info, v.String())
-		}
-		setObjTextList("atk_tmp_filetypes", info)
+		set_file_types(filetypes)
 		script += " -filetypes $atk_tmp_filetypes"
 	}
 	if initialdir != "" {

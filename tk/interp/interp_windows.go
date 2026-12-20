@@ -169,7 +169,7 @@ func (p *Interp) SupportTk86() bool {
 
 func (p *Interp) InitTcl(tcl_library string) error {
 	if tcl_library != "" {
-		p.Eval(fmt.Sprintf("set tcl_library {%s}", tcl_library))
+		p.SetStringVar("tcl_library", tcl_library, true)
 	}
 	if Tcl_Init(p.interp) != TCL_OK {
 		err := errors.New("Tcl_Init failed")
@@ -184,7 +184,7 @@ func (p *Interp) InitTk(tk_library string) error {
 		return err
 	}
 	if tk_library != "" {
-		p.Eval(fmt.Sprintf("set tk_library {%s}", tk_library))
+		p.SetStringVar("tk_library", tk_library, true)
 	}
 	if Tk_Init(p.interp) != TCL_OK {
 		err := errors.New("Tk_Init failed")
@@ -222,7 +222,11 @@ func (p *Interp) GetListObjResult() *ListObj {
 	return &ListObj{Tcl_GetObjResult(p.interp), p.interp}
 }
 
-func (p *Interp) Eval(script string) error {
+// evaluates `script` as Tcl.
+// Unsafe: Tcl runs `script` as written, so text from outside the program in it can run commands.
+// Callers place such text in the script only through `Quote`, or pass it in a variable.
+func (p *Interp) UnsafeEval(script string) error {
+	script = TclText(script)
 	s, err := syscall.BytePtrFromString(script)
 	if err != nil {
 		return err
@@ -243,7 +247,7 @@ func _go_tcl_objcmd_proc(clientData uintptr, interp *Tcl_Interp, objc int, objv 
 	}
 	result, err := globalCommandMap.Invoke(clientData, args)
 	if err != nil {
-		cs, _ := syscall.BytePtrFromString(err.Error())
+		cs, _ := syscall.BytePtrFromString(TclText(err.Error()))
 		Tcl_WrongNumArgs(interp, 1, uintptr(objv), cs)
 		return TCL_ERROR
 	}
@@ -267,7 +271,7 @@ func _go_tcl_action_proc(id uintptr, interp *Tcl_Interp, objc int, objv unsafe.P
 	}
 	err := globalActionMap.Invoke(id, args)
 	if err != nil {
-		cs, _ := syscall.BytePtrFromString(err.Error())
+		cs, _ := syscall.BytePtrFromString(TclText(err.Error()))
 		Tcl_WrongNumArgs(interp, 1, uintptr(objv), cs)
 		return TCL_ERROR
 	}
@@ -360,6 +364,7 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 		flag |= TCL_GLOBAL_ONLY
 	}
 	for _, value := range list {
+		value = TclText(value)
 		cvalue, _ := syscall.BytePtrFromString(value)
 		Tcl_SetVar(p.interp, cname, cvalue, flag)
 	}
@@ -367,6 +372,7 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 }
 
 func (p *Interp) AppendStringList(name string, value string, global bool) error {
+	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err
@@ -410,6 +416,7 @@ func (p *Interp) SetVarListObj(name string, obj *ListObj, global bool) error {
 }
 
 func (p *Interp) SetStringVar(name string, value string, global bool) error {
+	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err
@@ -430,6 +437,7 @@ func (p *Interp) SetStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) AppendStringVar(name string, value string, global bool) error {
+	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err
@@ -516,6 +524,7 @@ func (o *Obj) ToString() string {
 }
 
 func NewStringObj(value string, p *Interp) *Obj {
+	value = TclText(value)
 	s, err := syscall.BytePtrFromString(value)
 	if err != nil {
 		return nil
@@ -557,6 +566,7 @@ func objToString(interp *Tcl_Interp, obj *Tcl_Obj) string {
 }
 
 func stringToObj(value string) *Tcl_Obj {
+	value = TclText(value)
 	s, err := syscall.BytePtrFromString(value)
 	if err != nil {
 		return nil
@@ -648,6 +658,7 @@ func (o *ListObj) SetStringList(list []string) {
 
 func (o *ListObj) AppendStringList(list []string) {
 	for _, v := range list {
+		v = TclText(v)
 		cs, _ := syscall.BytePtrFromString(v)
 		obj := Tcl_NewStringObj(cs, int32(len(v)))
 		Tcl_ListObjAppendElement(o.interp, o.obj, obj)

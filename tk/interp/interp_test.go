@@ -35,28 +35,28 @@ func init() {
 }
 
 func TestInterp(t *testing.T) {
-	a, err := interp.EvalAsString("set a {hello world}\nset a")
+	a, err := interp.UnsafeEvalAsString("set a {hello world}\nset a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a != "hello world" {
 		t.Fatal("EvalAsString", a)
 	}
-	b, err := interp.EvalAsInt64(fmt.Sprintf("set b %v\nexpr $b", int64(math.MaxInt64)))
+	b, err := interp.UnsafeEvalAsInt64(fmt.Sprintf("set b %v\nexpr $b", int64(math.MaxInt64)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b != int64(math.MaxInt64) {
 		t.Fatal("EvalAsInt64", b)
 	}
-	c, err := interp.EvalAsInt("set c 100\nexpr $c")
+	c, err := interp.UnsafeEvalAsInt("set c 100\nexpr $c")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c != 100 {
 		t.Fatal("EvalAsInt")
 	}
-	d, err := interp.EvalAsFloat64("set d 1e12\nexpr $d")
+	d, err := interp.UnsafeEvalAsFloat64("set d 1e12\nexpr $d")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCommand(t *testing.T) {
 	interp.CreateCommand("go::join", func(args []string) (string, error) {
 		return strings.Join(args, ","), nil
 	})
-	s, err := interp.EvalAsString("go::join hello world")
+	s, err := interp.UnsafeEvalAsString("go::join hello world")
 	if err != nil {
 		t.Fatal(err, s)
 	}
@@ -152,7 +152,7 @@ func TestCommand(t *testing.T) {
 		}
 		return strconv.Itoa(sum), nil
 	})
-	sum, err := interp.EvalAsInt("expr [go::sum 100 200 300]")
+	sum, err := interp.UnsafeEvalAsInt("expr [go::sum 100 200 300]")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestCommand(t *testing.T) {
 	interp.CreateAction("go::action", func(args []string) {
 		check_success = true
 	})
-	err = interp.Eval("go::action")
+	err = interp.UnsafeEval("go::action")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestObj(t *testing.T) {
 }
 
 func TestPhoto(t *testing.T) {
-	err := interp.Eval("image create photo myimg -file $tk_library/images/pwrdLogo200.gif")
+	err := interp.UnsafeEval("image create photo myimg -file $tk_library/images/pwrdLogo200.gif")
 	if err != nil {
 		t.Log("skip test photo", err)
 		return
@@ -224,7 +224,7 @@ func TestPhoto(t *testing.T) {
 	if goImage == nil {
 		t.Fatal("ToImage")
 	}
-	err = interp.Eval("image create photo myimg2")
+	err = interp.UnsafeEval("image create photo myimg2")
 	if err != nil {
 		t.Fatal("create photo false")
 	}

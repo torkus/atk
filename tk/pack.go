@@ -138,7 +138,7 @@ func PackList(widgets []Widget, attributes ...*LayoutAttr) error {
 		if attr == nil || !isValidKey(attr.Key, packAttrKeys) {
 			continue
 		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.Key, attr.Value))
+		attrList = append(attrList, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	script := fmt.Sprintf("pack %v", strings.Join(idList, " "))
 	if len(attrList) > 0 {

@@ -63,7 +63,7 @@ func (w *ScrollBar) SetScroll(first float64, last float64) error {
 }
 
 func (w *ScrollBar) SetScrollArgs(args []string) error {
-	err := eval(fmt.Sprintf("%v set %v", w.id, strings.Join(args, " ")))
+	err := eval(fmt.Sprintf("%v set %v", w.id, strings.Join(QuoteAll(args), " ")))
 	return err
 }
 

@@ -83,7 +83,7 @@ func _go_tcl_objcmd_proc(clientData unsafe.Pointer, interp *C.Tcl_Interp, objc C
 	}
 	result, err := globalCommandMap.Invoke(uintptr(clientData), args)
 	if err != nil {
-		cs := C.CString(err.Error())
+		cs := C.CString(TclText(err.Error()))
 		defer C.free(unsafe.Pointer(cs))
 		C._c_wrong_num_args(interp, 1, objv, cs)
 		return TCL_ERROR
@@ -109,7 +109,7 @@ func _go_tcl_actioncmd_proc(clientData unsafe.Pointer, interp *C.Tcl_Interp, obj
 	}
 	err := globalActionMap.Invoke(uintptr(clientData), args)
 	if err != nil {
-		cs := C.CString(err.Error())
+		cs := C.CString(TclText(err.Error()))
 		defer C.free(unsafe.Pointer(cs))
 		C._c_wrong_num_args(interp, 1, objv, cs)
 		return TCL_ERROR
@@ -182,7 +182,7 @@ func (p *Interp) SupportTk86() bool {
 
 func (p *Interp) InitTcl(tcl_library string) error {
 	if tcl_library != "" {
-		p.Eval(fmt.Sprintf("set tcl_library {%s}", tcl_library))
+		p.SetStringVar("tcl_library", tcl_library, true)
 	}
 	if C.Tcl_Init(p.interp) != TCL_OK {
 		err := errors.New("Tcl_Init failed")
@@ -193,7 +193,7 @@ func (p *Interp) InitTcl(tcl_library string) error {
 
 func (p *Interp) InitTk(tk_library string) error {
 	if tk_library != "" {
-		p.Eval(fmt.Sprintf("set tk_library {%s}", tk_library))
+		p.SetStringVar("tk_library", tk_library, true)
 	}
 	if C.Tk_Init(p.interp) != TCL_OK {
 		err := errors.New("Tk_Init failed")
@@ -220,7 +220,11 @@ func (p *Interp) GetListObjResult() *ListObj {
 	return &ListObj{C.Tcl_GetObjResult(p.interp), p.interp}
 }
 
-func (p *Interp) Eval(script string) error {
+// evaluates `script` as Tcl.
+// Unsafe: Tcl runs `script` as written, so text from outside the program in it can run commands.
+// Callers place such text in the script only through `Quote`, or pass it in a variable.
+func (p *Interp) UnsafeEval(script string) error {
+	script = TclText(script)
 	if p.FnDebugHandle != nil {
 		p.FnDebugHandle(script)
 	}
@@ -302,6 +306,7 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 		flag |= C.TCL_GLOBAL_ONLY
 	}
 	for _, value := range list {
+		value = TclText(value)
 		cvalue := C.CString(value)
 		C.Tcl_SetVar(p.interp, cname, cvalue, flag)
 		C.free(unsafe.Pointer(cvalue))
@@ -310,6 +315,7 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 }
 
 func (p *Interp) AppendStringList(name string, value string, global bool) error {
+	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	cvalue := C.CString(value)
@@ -347,6 +353,7 @@ func (p *Interp) SetVarListObj(name string, obj *ListObj, global bool) error {
 }
 
 func (p *Interp) SetStringVar(name string, value string, global bool) error {
+	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	cvalue := C.CString(value)
@@ -363,6 +370,7 @@ func (p *Interp) SetStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) AppendStringVar(name string, value string, global bool) error {
+	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	cvalue := C.CString(value)
@@ -439,6 +447,7 @@ func (o *Obj) ToString() string {
 }
 
 func NewStringObj(value string, p *Interp) *Obj {
+	value = TclText(value)
 	cs := C.CString(value)
 	defer C.free(unsafe.Pointer(cs))
 	return &Obj{C.Tcl_NewStringObj(cs, C.int(len(value))), p.interp}
@@ -471,6 +480,7 @@ func objToString(interp *C.Tcl_Interp, obj *C.Tcl_Obj) string {
 }
 
 func stringToObj(value string) *C.Tcl_Obj {
+	value = TclText(value)
 	cs := C.CString(value)
 	defer C.free(unsafe.Pointer(cs))
 	return C.Tcl_NewStringObj(cs, C.int(len(value)))
@@ -560,6 +570,7 @@ func (o *ListObj) SetStringList(list []string) {
 
 func (o *ListObj) AppendStringList(list []string) {
 	for _, v := range list {
+		v = TclText(v)
 		cs := C.CString(v)
 		obj := C.Tcl_NewStringObj(cs, C.int(len(v)))
 		C.Tcl_ListObjAppendElement(o.interp, o.obj, obj)

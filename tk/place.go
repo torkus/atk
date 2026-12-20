@@ -83,7 +83,7 @@ func Place(widget Widget, attributes ...*LayoutAttr) error {
 		if attr == nil || !isValidKey(attr.Key, placeAttrKeys) {
 			continue
 		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.Key, attr.Value))
+		attrList = append(attrList, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	script := fmt.Sprintf("place %v", widget.Id())
 	if len(attrList) > 0 {

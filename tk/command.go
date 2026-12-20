@@ -69,7 +69,7 @@ func (c *CommandEx) Invoke(args []string) {
 
 func bindCommand(id string, command string, fn func()) error {
 	actName := makeActionId()
-	err := eval(fmt.Sprintf("%v configure -%v {%v}", id, command, actName))
+	err := eval(fmt.Sprintf("%v configure %v %v", Quote(id), QuoteOption(command), Quote(actName)))
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func bindCommand(id string, command string, fn func()) error {
 
 func bindCommandEx(id string, command string, fn func([]string)) error {
 	actName := makeActionId()
-	err := eval(fmt.Sprintf("%v configure -%v {%v}", id, command, actName))
+	err := eval(fmt.Sprintf("%v configure %v %v", Quote(id), QuoteOption(command), Quote(actName)))
 	if err != nil {
 		return err
 	}

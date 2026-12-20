@@ -93,80 +93,90 @@ func NewCommandMap() *CommandMap {
 	return &CommandMap{make(map[uintptr]func([]string) (string, error)), 1}
 }
 
-func (interp *Interp) EvalAsString(script string) (string, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a string. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsString(script string) (string, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return "", err
 	}
 	return interp.GetStringResult(), nil
 }
 
-func (interp *Interp) EvalAsInt64(script string) (int64, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as an `int64`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsInt64(script string) (int64, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return 0, err
 	}
 	return interp.GetInt64Result(), nil
 }
 
-func (interp *Interp) EvalAsInt(script string) (int, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as an `int`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsInt(script string) (int, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return 0, err
 	}
 	return interp.GetIntResult(), nil
 }
 
-func (interp *Interp) EvalAsUint(script string) (uint, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a `uint`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsUint(script string) (uint, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return 0, err
 	}
 	return interp.GetUintResult(), nil
 }
 
-func (interp *Interp) EvalAsFloat64(script string) (float64, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a `float64`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsFloat64(script string) (float64, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return 0, err
 	}
 	return interp.GetFloat64Result(), nil
 }
 
-func (interp *Interp) EvalAsBool(script string) (bool, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a `bool`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsBool(script string) (bool, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return false, err
 	}
 	return interp.GetBoolResult(), nil
 }
 
-func (interp *Interp) EvalAsObj(script string) (*Obj, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as an `Obj`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsObj(script string) (*Obj, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return nil, err
 	}
 	return interp.GetObjResult(), nil
 }
 
-func (interp *Interp) EvalAsListObj(script string) (*ListObj, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a `ListObj`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsListObj(script string) (*ListObj, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return nil, err
 	}
 	return interp.GetListObjResult(), nil
 }
 
-func (interp *Interp) EvalAsStringList(script string) ([]string, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a list of strings. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsStringList(script string) ([]string, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return nil, err
 	}
 	return interp.GetListObjResult().ToStringList(), nil
 }
 
-func (interp *Interp) EvalAsIntList(script string) ([]int, error) {
-	err := interp.Eval(script)
+// evaluates `script` as Tcl and returns the result as a list of `int`. Unsafe: see `UnsafeEval`.
+func (interp *Interp) UnsafeEvalAsIntList(script string) ([]int, error) {
+	err := interp.UnsafeEval(script)
 	if err != nil {
 		return nil, err
 	}
@@ -174,22 +184,22 @@ func (interp *Interp) EvalAsIntList(script string) ([]int, error) {
 }
 
 func (interp *Interp) TclVersion() string {
-	ver, _ := interp.EvalAsString("set tcl_version")
+	ver, _ := interp.UnsafeEvalAsString("set tcl_version")
 	return ver
 }
 
 func (interp *Interp) TclPatchLevel() string {
-	ver, _ := interp.EvalAsString("set tcl_patchLevel")
+	ver, _ := interp.UnsafeEvalAsString("set tcl_patchLevel")
 	return ver
 }
 
 func (interp *Interp) TkVersion() string {
-	ver, _ := interp.EvalAsString("set tk_version")
+	ver, _ := interp.UnsafeEvalAsString("set tk_version")
 	return ver
 }
 
 func (interp *Interp) TkPatchLevel() string {
-	ver, _ := interp.EvalAsString("set tk_patchLevel")
+	ver, _ := interp.UnsafeEvalAsString("set tk_patchLevel")
 	return ver
 }
 

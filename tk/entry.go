@@ -138,7 +138,7 @@ func (w *Entry) Text() string {
 }
 
 func (w *Entry) SetXViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *Entry) OnXScrollEx(fn func([]string) error) error {
@@ -214,12 +214,12 @@ func (w *Entry) TextLength() int {
 }
 
 func (w *Entry) index(index string) int {
-	r, _ := evalAsInt(fmt.Sprintf("%v index %v", w.id, index))
+	r, _ := evalAsInt(fmt.Sprintf("%v index %v", w.id, Quote(index)))
 	return r
 }
 
 func (w *Entry) Index(index int) int {
-	r, _ := evalAsInt(fmt.Sprintf("%v index %v", w.id, index))
+	r, _ := evalAsInt(fmt.Sprintf("%v index %v", w.id, QuoteValue(index)))
 	return r
 }
 

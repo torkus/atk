@@ -143,11 +143,11 @@ func (w *SpinBox) Value() float64 {
 }
 
 func (w *SpinBox) SetValue(value float64) error {
-	return eval(fmt.Sprintf("%v set %v", w.id, value))
+	return eval(fmt.Sprintf("%v set %v", w.id, QuoteValue(value)))
 }
 
 func (w *SpinBox) SetTextValue(value string) error {
-	return eval(fmt.Sprintf("%v set %v", w.id, value))
+	return eval(fmt.Sprintf("%v set %v", w.id, Quote(value)))
 }
 
 func (w *SpinBox) TextValue() string {

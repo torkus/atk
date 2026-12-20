@@ -4,6 +4,7 @@ package tk
 
 import (
 	"fmt"
+	"os"
 	"testing"
 	"time"
 )
@@ -97,11 +98,14 @@ func testRootWindow(t *testing.T) {
 		t.Error("Size", w, h)
 	}
 
-	mw.ShowMaximized()
-	if !mw.IsMaximized() {
-		t.Error("IsMaximized")
+	// maximising is done by the window manager. A virtual display such as Xvfb has none.
+	if os.Getenv("ATK_TEST_NO_WINDOW_MANAGER") == "" {
+		mw.ShowMaximized()
+		if !mw.IsMaximized() {
+			t.Error("IsMaximized")
+		}
+		mw.ShowNormal()
 	}
-	mw.ShowNormal()
 
 	mw.SetResizable(false, false)
 	enableW, enableH := mw.IsResizable()

@@ -4,6 +4,7 @@ package tk
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -136,7 +137,7 @@ func (w *TreeView) ColumnCount() int {
 func (w *TreeView) SetHeaderLabels(labels []string) error {
 	for n, label := range labels {
 		setObjText("atk_heading_label", label)
-		err := eval(fmt.Sprintf("%v heading #%v -text $atk_heading_label", w.id, n))
+		err := eval(fmt.Sprintf("%v heading #%v -text $atk_heading_label", w.id, strconv.Itoa(n)))
 		if err != nil {
 			return err
 		}
@@ -475,11 +476,11 @@ func (w *TreeView) OnDoubleClickedItem(fn func(item *TreeItem)) {
 }
 
 func (w *TreeView) SetXViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *TreeView) SetYViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *TreeView) OnXScrollEx(fn func([]string) error) error {

@@ -118,7 +118,7 @@ func GridList(widgets []Widget, attributes ...*LayoutAttr) error {
 		if attr == nil || !isValidKey(attr.Key, gridAttrKeys) {
 			continue
 		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.Key, attr.Value))
+		attrList = append(attrList, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	script := fmt.Sprintf("grid %v", strings.Join(idList, " "))
 	if len(attrList) > 0 {
@@ -152,7 +152,7 @@ func gridIndex(master Widget, row bool, index int, attributes []*GridIndexAttr) 
 		if attr == nil || !isValidKey(attr.key, gridIndexAttrKeys) {
 			continue
 		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.key, attr.value))
+		attrList = append(attrList, QuoteOption(attr.key), QuoteValue(attr.value))
 	}
 	var script string
 	if row {

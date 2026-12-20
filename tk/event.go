@@ -228,7 +228,7 @@ func bindEventHelper(tag string, event string, fnid string, ev *Event, fn func()
 		ev.parser(args)
 		fn()
 	})
-	return eval(fmt.Sprintf("bind %v %v {%v %v}", tag, event, fnid, ev.params()))
+	return eval(fmt.Sprintf("bind %v %v %v", Quote(tag), Quote(event), Quote(fnid+" "+ev.params())))
 }
 
 func addEventHelper(tag string, event string, fnid string, ev *Event, fn func()) error {
@@ -236,7 +236,7 @@ func addEventHelper(tag string, event string, fnid string, ev *Event, fn func())
 		ev.parser(args)
 		fn()
 	})
-	return eval(fmt.Sprintf("bind %v %v {+%v %v}", tag, event, fnid, ev.params()))
+	return eval(fmt.Sprintf("bind %v %v %v", Quote(tag), Quote(event), Quote("+"+fnid+" "+ev.params())))
 }
 
 func IsEvent(event string) bool {
@@ -264,14 +264,14 @@ func ClearBindEvent(tag string, event string) error {
 	if tag == "" || !IsEvent(event) {
 		return ErrInvalid
 	}
-	return eval(fmt.Sprintf("bind %v %v {}", tag, event))
+	return eval(fmt.Sprintf("bind %v %v {}", Quote(tag), Quote(event)))
 }
 
 func BindInfo(tag string) []string {
 	if tag == "" {
 		return nil
 	}
-	v, _ := evalAsStringList(fmt.Sprintf("bind %v", tag))
+	v, _ := evalAsStringList(fmt.Sprintf("bind %v", Quote(tag)))
 	return v
 }
 
@@ -286,7 +286,7 @@ func AddVirtualEventPhysicalEvent(virtual string, event string, events ...string
 		return ErrInvalid
 	}
 	eventList := append([]string{event}, events...)
-	return eval(fmt.Sprintf("event add %v %v", virtual, strings.Join(eventList, " ")))
+	return eval(fmt.Sprintf("event add %v %v", Quote(virtual), strings.Join(QuoteAll(eventList), " ")))
 }
 
 // Deletes each of the sequences from those associated with the virtual event
@@ -299,14 +299,14 @@ func RemoveVirtualEventPhysicalEvent(virtual string, events ...string) error {
 	if !IsVirtualEvent(virtual) {
 		return ErrInvalid
 	}
-	return eval(fmt.Sprintf("event remove %v %v", virtual, strings.Join(events, " ")))
+	return eval(fmt.Sprintf("event remove %v %v", Quote(virtual), strings.Join(QuoteAll(events), " ")))
 }
 
 func VirtualEventInfo(virtual string) []string {
 	if !IsVirtualEvent(virtual) {
 		return nil
 	}
-	r, _ := evalAsStringList(fmt.Sprintf("event info %v", virtual))
+	r, _ := evalAsStringList(fmt.Sprintf("event info %v", Quote(virtual)))
 	return r
 }
 
@@ -327,8 +327,17 @@ func SendEvent(widget Widget, event string, attrs ...*EventAttr) error {
 	return sendEvent(widget.Id(), event, attrs...)
 }
 
+// sends `event` to the window that has the keyboard focus. returns `ErrInvalid` when no
+// window has it.
 func SendEventToFocus(event string, attrs ...*EventAttr) error {
-	return sendEvent("[focus]", event, attrs...)
+	id, err := evalAsString("focus")
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		return ErrInvalid
+	}
+	return sendEvent(id, event, attrs...)
 }
 
 func sendEvent(id string, event string, attrs ...*EventAttr) error {
@@ -340,10 +349,10 @@ func sendEvent(id string, event string, attrs ...*EventAttr) error {
 		if attr == nil {
 			continue
 		}
-		list = append(list, fmt.Sprintf("-%v {%v}", attr.key, attr.value))
+		list = append(list, QuoteOption(attr.key), QuoteValue(attr.value))
 	}
 	var script string
-	script = fmt.Sprintf("event generate %v %v", id, event)
+	script = fmt.Sprintf("event generate %v %v", Quote(id), Quote(event))
 	if len(list) > 0 {
 		script += " " + strings.Join(list, " ")
 	}

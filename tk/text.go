@@ -431,11 +431,11 @@ func (w *Text) SetTabSize(size int) error {
 }
 
 func (w *Text) SetXViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *Text) SetYViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *Text) OnXScrollEx(fn func([]string) error) error {

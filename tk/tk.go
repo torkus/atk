@@ -44,7 +44,7 @@ func InitEx(tk_window_init_hide bool, tcl_library string, tk_library string) (er
 
 	tkWindowInitAutoHide = tk_window_init_hide
 	//hide console for macOS bundle
-	mainInterp.Eval("if {[info commands console] == \"console\"} {console hide}")
+	mainInterp.UnsafeEval("if {[info commands console] == \"console\"} {console hide}")
 
 	for _, fn := range init_func_list {
 		fn()
@@ -103,7 +103,7 @@ func AutoPath() (string, error) {
 }
 
 func SetAutoPath(path string) (string, error) {
-	return evalAsString(fmt.Sprintf("set auto_path [linsert $auto_path 0 %s]", path))
+	return evalAsString(fmt.Sprintf("set auto_path [linsert $auto_path 0 %v]", Quote(path)))
 }
 
 func MainLoop(fn func()) error {
@@ -134,35 +134,35 @@ func Quit() {
 }
 
 func eval(script string) error {
-	return mainInterp.Eval(script)
+	return mainInterp.UnsafeEval(script)
 }
 
 func evalAsString(script string) (string, error) {
-	return mainInterp.EvalAsString(script)
+	return mainInterp.UnsafeEvalAsString(script)
 }
 
 func evalAsInt(script string) (int, error) {
-	return mainInterp.EvalAsInt(script)
+	return mainInterp.UnsafeEvalAsInt(script)
 }
 
 func evalAsUint(script string) (uint, error) {
-	return mainInterp.EvalAsUint(script)
+	return mainInterp.UnsafeEvalAsUint(script)
 }
 
 func evalAsFloat64(script string) (float64, error) {
-	return mainInterp.EvalAsFloat64(script)
+	return mainInterp.UnsafeEvalAsFloat64(script)
 }
 
 func evalAsBool(script string) (bool, error) {
-	return mainInterp.EvalAsBool(script)
+	return mainInterp.UnsafeEvalAsBool(script)
 }
 
 func evalAsStringList(script string) ([]string, error) {
-	return mainInterp.EvalAsStringList(script)
+	return mainInterp.UnsafeEvalAsStringList(script)
 }
 
 func evalAsIntList(script string) ([]int, error) {
-	return mainInterp.EvalAsIntList(script)
+	return mainInterp.UnsafeEvalAsIntList(script)
 }
 
 func setObjText(obj string, text string) {

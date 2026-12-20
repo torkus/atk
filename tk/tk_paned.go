@@ -55,7 +55,7 @@ func (w *TKPaned) AddWidget(widget Widget, attribute ...*WidgetAttr) error {
 		return ErrInvalid
 	}
 	is_ttk := false
-	extra := buildWidgetAttributeScript(w.info.MetaClass, is_ttk, attribute)
+	extra := quote_widget_attributes(w.info.MetaClass, is_ttk, attribute)
 	return eval(fmt.Sprintf("%v add %v %v", w.id, widget.Id(), extra))
 }
 

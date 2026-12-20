@@ -42,18 +42,18 @@ func (a *Action) IsCheckAction() bool {
 
 func (a *Action) SetChecked(b bool) {
 	if a.groupid != "" {
-		eval(fmt.Sprintf("set %v {%v}", a.groupid, a.radioid))
+		eval(fmt.Sprintf("set %v %v", Quote(a.groupid), Quote(a.radioid)))
 	} else if a.checkid != "" {
-		eval(fmt.Sprintf("set %v {%v}", a.checkid, boolToInt(b)))
+		eval(fmt.Sprintf("set %v %v", Quote(a.checkid), boolToInt(b)))
 	}
 }
 
 func (a *Action) IsChecked() bool {
 	if a.groupid != "" {
-		r, _ := evalAsString(fmt.Sprintf("set %v", a.groupid))
+		r, _ := evalAsString(fmt.Sprintf("set %v", Quote(a.groupid)))
 		return r == a.radioid
 	} else if a.checkid != "" {
-		b, _ := evalAsBool(fmt.Sprintf("set %v", a.checkid))
+		b, _ := evalAsBool(fmt.Sprintf("set %v", Quote(a.checkid)))
 		return b
 	}
 	return false
@@ -172,7 +172,7 @@ func (a *ActionGroup) OnCommand(fn func()) {
 }
 
 func (a *ActionGroup) checkedValue() (string, error) {
-	return evalAsString(fmt.Sprintf("set %v", a.groupid))
+	return evalAsString(fmt.Sprintf("set %v", Quote(a.groupid)))
 }
 
 func (a *ActionGroup) SetCheckedIndex(index int) error {

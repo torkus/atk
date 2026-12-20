@@ -73,7 +73,7 @@ func (typ WidgetType) ThemeConfigure() string {
 		if !meta.HasAttribute(attr.Key) {
 			continue
 		}
-		list = append(list, fmt.Sprintf("-%v %q", attr.Key, attr.Value))
+		list = append(list, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	return strings.Join(list, " ")
 }
@@ -85,14 +85,15 @@ type WidgetInfo struct {
 	MetaClass *MetaClass
 }
 
-func buildWidgetAttributeScript(meta *MetaClass, ttk bool, attributes []*WidgetAttr) string {
+// returns `attributes` as option and value script words.
+func quote_widget_attributes(meta *MetaClass, ttk bool, attributes []*WidgetAttr) string {
 	var list []string
 	for _, attr := range attributes {
 		if attr == nil {
 			continue
 		}
 		if attr.Key == "padding" {
-			list = append(list, checkPaddingScript(ttk, attr))
+			list = append(list, quote_padding(ttk, attr))
 			continue
 		}
 		// disabled: do not fail silently
@@ -102,25 +103,17 @@ func buildWidgetAttributeScript(meta *MetaClass, ttk bool, attributes []*WidgetA
 			}
 		*/
 		if strs, ok := attr.Value.([]string); ok {
-			pname := "atk_tmp_" + attr.Key
-			setObjTextList(pname, strs)
-			list = append(list, fmt.Sprintf("-%v $%v", attr.Key, pname))
+			list = append(list, QuoteOption(attr.Key), QuoteList(strs))
 			continue
 		}
-		if s, ok := attr.Value.(string); ok {
-			pname := "atk_tmp_" + attr.Key
-			setObjText(pname, s)
-			list = append(list, fmt.Sprintf("-%v $%v", attr.Key, pname))
-			continue
-		}
-		list = append(list, fmt.Sprintf("-%v {%v}", attr.Key, attr.Value))
+		list = append(list, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	return strings.Join(list, " ")
 }
 
 func CreateWidgetInfo(iid string, typ WidgetType, theme bool, attributes []*WidgetAttr) *WidgetInfo {
 	typName, meta, isttk := typ.MetaClass(theme)
-	script := fmt.Sprintf("%v %v", meta.Command, iid)
+	script := fmt.Sprintf("%v %v", Quote(meta.Command), Quote(iid))
 	if theme {
 		cfg := typ.ThemeConfigure()
 		if cfg != "" {
@@ -128,7 +121,7 @@ func CreateWidgetInfo(iid string, typ WidgetType, theme bool, attributes []*Widg
 		}
 	}
 	if len(attributes) > 0 {
-		extra := buildWidgetAttributeScript(meta, isttk, attributes)
+		extra := quote_widget_attributes(meta, isttk, attributes)
 		if len(extra) > 0 {
 			script += " " + extra
 		}
@@ -144,7 +137,7 @@ func findClassById(id string) string {
 	if id == "." {
 		return "Toplevel"
 	}
-	s, err := mainInterp.EvalAsString(fmt.Sprintf("winfo class {%v}", id))
+	s, err := evalAsString(fmt.Sprintf("winfo class %v", Quote(id)))
 	if err != nil {
 		return ""
 	}

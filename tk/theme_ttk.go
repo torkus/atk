@@ -29,7 +29,7 @@ func (t *ttkTheme) ThemeIdList() []string {
 func (t *ttkTheme) SetThemeId(id string) error {
 	for _, v := range t.ThemeIdList() {
 		if v == id {
-			err := eval(fmt.Sprintf("ttk::setTheme %v", id))
+			err := eval(fmt.Sprintf("ttk::setTheme %v", Quote(id)))
 			return err
 		}
 	}

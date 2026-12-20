@@ -18,7 +18,7 @@ func OffscreenSupported() bool {
 // returns false when the display cannot do it.
 // must be called on the Tk thread.
 func OffscreenWindowPath(path string) (bool, error) {
-	out, err := evalAsString(fmt.Sprintf("winfo id %s", path))
+	out, err := evalAsString(fmt.Sprintf("winfo id %v", Quote(path)))
 	if err != nil {
 		return false, err
 	}

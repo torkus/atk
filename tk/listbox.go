@@ -269,11 +269,11 @@ func (w *ListBox) OnSelectionChanged(fn func()) error {
 }
 
 func (w *ListBox) SetXViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *ListBox) SetYViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *ListBox) OnXScrollEx(fn func([]string) error) error {

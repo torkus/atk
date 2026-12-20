@@ -80,13 +80,7 @@ func NewImage(attributes ...*ImageAttr) *Image {
 			}
 			continue
 		}
-		if s, ok := attr.value.(string); ok {
-			pname := "atk_tmp_" + attr.key
-			setObjText(pname, s)
-			attrList = append(attrList, fmt.Sprintf("-%v $%v", attr.key, pname))
-			continue
-		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.key, attr.value))
+		attrList = append(attrList, QuoteOption(attr.key), QuoteValue(attr.value))
 	}
 	iid := makeNamedId("atk_image")
 	script := fmt.Sprintf("image create photo %v", iid)

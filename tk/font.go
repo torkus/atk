@@ -139,7 +139,7 @@ func NewUserFont(family string, size int, attributes ...*FontAttr) *UserFont {
 		if attr == nil {
 			continue
 		}
-		attrList = append(attrList, fmt.Sprintf("-%v {%v}", attr.key, attr.value))
+		attrList = append(attrList, QuoteOption(attr.key), QuoteValue(attr.value))
 	}
 	iid := makeNamedId("atk_font")
 	setObjText("atk_tmp_family", family)
@@ -159,10 +159,9 @@ func NewUserFontFromClone(font Font) *UserFont {
 		return nil
 	}
 	iid := makeNamedId("atk_font")
-	script := fmt.Sprintf("font create %v", iid)
-	if font != nil {
-		script += " " + font.Description()
-	}
+	// the description is a Tcl list of options and values from `font actual`.
+	setObjText("atk_tmp_font_description", font.Description())
+	script := fmt.Sprintf("font create %v {*}$atk_tmp_font_description", iid)
 	err := eval(script)
 	if err != nil {
 		return nil

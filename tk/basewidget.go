@@ -78,7 +78,7 @@ func (w *BaseWidget) NativeAttribute(key string) string {
 	if !w.info.MetaClass.HasAttribute(key) {
 		return ""
 	}
-	r, _ := evalAsString(fmt.Sprintf("%v cget -%v", w.id, key))
+	r, _ := evalAsString(fmt.Sprintf("%v cget %v", w.id, QuoteOption(key)))
 	return r
 }
 
@@ -88,13 +88,13 @@ func (w *BaseWidget) NativeAttributes(keys ...string) (attributes []NativeAttr) 
 	}
 	if keys == nil {
 		for _, key := range w.info.MetaClass.Attributes {
-			r, _ := evalAsString(fmt.Sprintf("%v cget -%v", w.id, key))
+			r, _ := evalAsString(fmt.Sprintf("%v cget %v", w.id, QuoteOption(key)))
 			attributes = append(attributes, NativeAttr{key, r})
 		}
 	} else {
 		for _, key := range keys {
 			if w.info.MetaClass.HasAttribute(key) {
-				r, _ := evalAsString(fmt.Sprintf("%v cget -%v", w.id, key))
+				r, _ := evalAsString(fmt.Sprintf("%v cget %v", w.id, QuoteOption(key)))
 				attributes = append(attributes, NativeAttr{key, r})
 			}
 		}
@@ -115,9 +115,7 @@ func (w *BaseWidget) SetNativeAttributes(attributes ...NativeAttr) error {
 		if !w.info.MetaClass.HasAttribute(attr.Key) {
 			continue
 		}
-		pname := "atk_tmp_" + attr.Key
-		setObjText(pname, attr.Value)
-		attrList = append(attrList, fmt.Sprintf("-%v $%v", attr.Key, pname))
+		attrList = append(attrList, QuoteOption(attr.Key), Quote(attr.Value))
 	}
 	if len(attrList) > 0 {
 		return eval(fmt.Sprintf("%v configure %v", w.id, strings.Join(attrList, " ")))
@@ -129,7 +127,7 @@ func (w *BaseWidget) SetAttributes(attributes ...*WidgetAttr) error {
 	if !IsValidWidget(w) {
 		return ErrInvalid
 	}
-	extra := buildWidgetAttributeScript(w.info.MetaClass, w.info.IsTtk, attributes)
+	extra := quote_widget_attributes(w.info.MetaClass, w.info.IsTtk, attributes)
 	if len(extra) > 0 {
 		return eval(fmt.Sprintf("%v configure %v", w.id, extra))
 	}

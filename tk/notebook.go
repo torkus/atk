@@ -113,26 +113,21 @@ func isTabAttributes(attr string) bool {
 	return false
 }
 
-func buildTabAttributeScript(ttk bool, attributes ...*WidgetAttr) string {
+// returns the tab options among `attributes` as option and value script words.
+func quote_tab_attributes(ttk bool, attributes ...*WidgetAttr) string {
 	var list []string
 	for _, attr := range attributes {
 		if attr == nil {
 			continue
 		}
 		if attr.Key == "padding" {
-			list = append(list, checkPaddingScript(ttk, attr))
+			list = append(list, quote_padding(ttk, attr))
 			continue
 		}
 		if !isTabAttributes(attr.Key) {
 			continue
 		}
-		if s, ok := attr.Value.(string); ok {
-			pname := "atk_tmp_" + attr.Key
-			setObjText(pname, s)
-			list = append(list, fmt.Sprintf("-%v $%v", attr.Key, pname))
-			continue
-		}
-		list = append(list, fmt.Sprintf("-%v {%v}", attr.Key, attr.Value))
+		list = append(list, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
 	return strings.Join(list, " ")
 }
@@ -142,7 +137,7 @@ func (w *Notebook) AddTab(widget Widget, text string, attributes ...*WidgetAttr)
 		return ErrInvalid
 	}
 	attributes = append(attributes, &WidgetAttr{"text", text})
-	extra := buildTabAttributeScript(w.info.IsTtk, attributes...)
+	extra := quote_tab_attributes(w.info.IsTtk, attributes...)
 	script := fmt.Sprintf("%v add %v", w.id, widget.Id())
 	if extra != "" {
 		script += " " + extra
@@ -155,7 +150,7 @@ func (w *Notebook) InsertTab(pos int, widget Widget, text string, attributes ...
 		return ErrInvalid
 	}
 	attributes = append(attributes, &WidgetAttr{"text", text})
-	extra := buildTabAttributeScript(w.info.IsTtk, attributes...)
+	extra := quote_tab_attributes(w.info.IsTtk, attributes...)
 	script := fmt.Sprintf("%v insert %v %v", w.id, pos, widget.Id())
 	if extra != "" {
 		script += " " + extra
@@ -168,7 +163,7 @@ func (w *Notebook) SetTab(widget Widget, text string, attributes ...*WidgetAttr)
 		return ErrInvalid
 	}
 	attributes = append(attributes, &WidgetAttr{"text", text})
-	extra := buildTabAttributeScript(w.info.IsTtk, attributes...)
+	extra := quote_tab_attributes(w.info.IsTtk, attributes...)
 	script := fmt.Sprintf("%v tab %v", w.id, widget.Id())
 	if extra != "" {
 		script += " " + extra

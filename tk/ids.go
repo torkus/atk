@@ -102,11 +102,11 @@ func variableId(id string) string {
 }
 
 func evalSetValue(id string, value string) error {
-	return eval(fmt.Sprintf("set %v {%v}", id, value))
+	return eval(fmt.Sprintf("set %v %v", Quote(id), Quote(value)))
 }
 
 func evalGetValue(id string) string {
-	r, _ := evalAsString(fmt.Sprintf("set %v", id))
+	r, _ := evalAsString(fmt.Sprintf("set %v", Quote(id)))
 	return r
 }
 
@@ -117,5 +117,5 @@ func traceVariable(id string, fn func()) error {
 			fn()
 		}
 	})
-	return eval(fmt.Sprintf("trace add variable %v write %v", id, act))
+	return eval(fmt.Sprintf("trace add variable %v write %v", Quote(id), Quote(act)))
 }

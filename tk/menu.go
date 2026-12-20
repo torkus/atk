@@ -202,16 +202,16 @@ func (w *Menu) AddActionWithState(act *Action, state string) error {
 		script = fmt.Sprintf("%v add separator", w.id)
 	} else if act.IsRadioAction() {
 		setObjText("atk_tmp_label", act.label)
-		script = fmt.Sprintf("%v add radiobutton -label $atk_tmp_label -variable {%v} -value {%v} -command {%v} -state {%v}",
-			w.id, act.groupid, act.radioid, act.actid, state)
+		script = fmt.Sprintf("%v add radiobutton -label $atk_tmp_label -variable %v -value %v -command %v -state %v",
+			w.id, Quote(act.groupid), Quote(act.radioid), Quote(act.actid), Quote(state))
 	} else if act.IsCheckAction() {
 		setObjText("atk_tmp_label", act.label)
-		script = fmt.Sprintf("%v add checkbutton -label $atk_tmp_label -variable {%v} -command {%v} -state {%v}",
-			w.id, act.checkid, act.actid, state)
+		script = fmt.Sprintf("%v add checkbutton -label $atk_tmp_label -variable %v -command %v -state %v",
+			w.id, Quote(act.checkid), Quote(act.actid), Quote(state))
 	} else {
 		setObjText("atk_tmp_label", act.label)
-		script = fmt.Sprintf("%v add command -label $atk_tmp_label -command {%v} -state {%v}",
-			w.id, act.actid, state)
+		script = fmt.Sprintf("%v add command -label $atk_tmp_label -command %v -state %v",
+			w.id, Quote(act.actid), Quote(state))
 	}
 	return eval(script)
 }
@@ -229,16 +229,26 @@ func (w *Menu) InsertAction(index int, act *Action) error {
 	if act.IsSeparator() {
 		script = fmt.Sprintf("%v insert %v separator", w.id, index)
 	} else if act.IsRadioAction() {
-		script = fmt.Sprintf("%v insert %v radiobutton -label $atk_tmp_label -variable {%v} -value {%v} -command {%v}",
-			w.id, index, act.groupid, act.radioid, act.actid)
+		script = fmt.Sprintf("%v insert %v radiobutton -label $atk_tmp_label -variable %v -value %v -command %v",
+			w.id, index, Quote(act.groupid), Quote(act.radioid), Quote(act.actid))
 	} else if act.IsCheckAction() {
-		script = fmt.Sprintf("%v insert %v checkbutton -label $atk_tmp_label -variable {%v} -command {%v}",
-			w.id, index, act.checkid, act.actid)
+		script = fmt.Sprintf("%v insert %v checkbutton -label $atk_tmp_label -variable %v -command %v",
+			w.id, index, Quote(act.checkid), Quote(act.actid))
 	} else {
-		script = fmt.Sprintf("%v insert %v command -label $atk_tmp_label -command {%v}",
-			w.id, index, act.actid)
+		script = fmt.Sprintf("%v insert %v command -label $atk_tmp_label -command %v",
+			w.id, index, Quote(act.actid))
 	}
 	return eval(script)
+}
+
+// sets the state of the entry at `index`: `normal`, `active` or `disabled`.
+func (w *Menu) SetEntryState(index int, state string) error {
+	return eval(fmt.Sprintf("%v entryconfigure %v -state %v", w.id, index, Quote(state)))
+}
+
+// calls `fn` each time the menu is about to open.
+func (w *Menu) OnPostCommand(fn func()) error {
+	return bindCommand(w.id, "postcommand", fn)
 }
 
 func (w *Menu) AddActions(actions []*Action) {

@@ -150,10 +150,11 @@ func int_list_to_string_list(int_list []int) []string {
 	return int_str_list
 }
 
-func column_triple_string(column_list ...*TablelistColumn) string {
+// returns the width, title and alignment of each column as script words.
+func quote_column_triples(column_list ...*TablelistColumn) string {
 	csl := []string{}
 	for _, column := range column_list {
-		csl = append(csl, fmt.Sprintf(`%v %v %s`, column.Width, Quote(column.Title), column.Align))
+		csl = append(csl, QuoteValue(column.Width), Quote(column.Title), QuoteValue(column.Align))
 	}
 	return strings.Join(csl, " ")
 }
@@ -201,11 +202,11 @@ proc tablelistPopulateCmd {tbl row} {
 }
 
 func (w *Tablelist) SetXViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v xview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *Tablelist) SetYViewArgs(args []string) error {
-	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(args, " ")))
+	return eval(fmt.Sprintf("%v yview %v", w.id, strings.Join(QuoteAll(args), " ")))
 }
 
 func (w *Tablelist) OnXScrollEx(fn func([]string) error) error {
@@ -388,25 +389,27 @@ func TablelistAttrTreeSelectMode(mode TreeSelectMode) *WidgetAttr {
 */
 
 // "Specifies a Tcl command to be invoked when mouse button 1 is pressed over one of the header labels and later released over the same label."
-func (w *Tablelist) LabelCommand(command string) error {
-	return eval(fmt.Sprintf("%v configure -labelcommand %s", w.id, command))
+// Unsafe: `command` is Tcl script. Tablelist evaluates it on each click, so it must never hold text from outside the program.
+func (w *Tablelist) UnsafeLabelCommand(command string) error {
+	return eval(fmt.Sprintf("%v configure -labelcommand %v", w.id, Quote(command)))
 }
 
 // convenience
 // "this command sorts the items based on the column whose index was passed to it as second argument."
 func (w *Tablelist) LabelCommandSortByColumn() error {
-	return w.LabelCommand("tablelist::sortByColumn")
+	return w.UnsafeLabelCommand("tablelist::sortByColumn")
 }
 
 // "Specifies a Tcl command to be invoked when mouse button 1 is pressed together with the Shift key over one of the header labels and later released over the same label."
-func (w *Tablelist) LabelCommand2(command string) error {
-	return eval(fmt.Sprintf("%v configure -labelcommand2 %s", w.id, command))
+// Unsafe: `command` is Tcl script. Tablelist evaluates it on each click, so it must never hold text from outside the program.
+func (w *Tablelist) UnsafeLabelCommand2(command string) error {
+	return eval(fmt.Sprintf("%v configure -labelcommand2 %v", w.id, Quote(command)))
 }
 
 // convenience.
 // "this command adds the column index passed to it as second argument to the list of sort columns and sorts the items based on the columns indicated by the modified list"
 func (w *Tablelist) LabelCommand2AddToSortColumns() error {
-	return w.LabelCommand2("tablelist::addToSortColumns")
+	return w.UnsafeLabelCommand2("tablelist::addToSortColumns")
 }
 
 func (w *Tablelist) SelectMode() TABLELIST_SELECT_MODE {
@@ -420,7 +423,7 @@ func (w *Tablelist) SelectMode() TABLELIST_SELECT_MODE {
 }
 
 func (w *Tablelist) SetSelectMode(mode TABLELIST_SELECT_MODE) error {
-	return eval(fmt.Sprintf("%v configure -selectmode {%v}", w.id, mode))
+	return eval(fmt.Sprintf("%v configure -selectmode %v", w.id, QuoteValue(mode)))
 }
 
 func (w *Tablelist) ShowArrow(b bool) error {
@@ -428,7 +431,7 @@ func (w *Tablelist) ShowArrow(b bool) error {
 }
 
 func (w *Tablelist) SetTakeFocus(takefocus string) error {
-	return eval(fmt.Sprintf("%v configure -takefocus {%v}", w.id, takefocus))
+	return eval(fmt.Sprintf("%v configure -takefocus %v", w.id, Quote(takefocus)))
 }
 
 func (w *Tablelist) TakeFocus() bool {
@@ -647,9 +650,13 @@ func (w *Tablelist) ColumnCount() int {
 func (w *Tablelist) ColumnConfigure(column_index string, attribute_list ...WidgetAttr) error {
 	option_list := []string{}
 	for _, attr := range attribute_list {
-		option_list = append(option_list, fmt.Sprintf("-%v %v", attr.Key, attr.Value))
+		if strs, ok := attr.Value.([]string); ok {
+			option_list = append(option_list, QuoteOption(attr.Key), QuoteList(strs))
+			continue
+		}
+		option_list = append(option_list, QuoteOption(attr.Key), QuoteValue(attr.Value))
 	}
-	return eval(fmt.Sprintf("%v columnconfigure %v %v", w.id, column_index, strings.Join(option_list, " ")))
+	return eval(fmt.Sprintf("%v columnconfigure %v %v", w.id, Quote(column_index), strings.Join(option_list, " ")))
 }
 
 // similar to `ColumnConfigure` but introspects the fields and values on the given `column`,
@@ -669,15 +676,11 @@ func (w *Tablelist) ColumnConfigureEx(column_index string, column *TablelistColu
 			continue
 		}
 
+		if column_as_value.Field(i).Kind() == reflect.String && column_as_value.Field(i).String() == "" {
+			// skip empty strings and empty enums
+			continue
+		}
 		switch v := field_value.(type) {
-		case string:
-			if v == "" {
-				// skip empty strings
-				continue
-			}
-			if option == "title" {
-				field_value = Quote(v)
-			}
 		case int:
 			if v == 0 {
 				// skip zero vals by default
@@ -685,17 +688,17 @@ func (w *Tablelist) ColumnConfigureEx(column_index string, column *TablelistColu
 			}
 		}
 
-		option_list = append(option_list, fmt.Sprintf("-%v %v", option, field_value))
+		option_list = append(option_list, QuoteOption(option), QuoteValue(field_value))
 	}
-	return eval(fmt.Sprintf("%v columnconfigure %v %v", w.id, column_index, strings.Join(option_list, " ")))
+	return eval(fmt.Sprintf("%v columnconfigure %v %v", w.id, Quote(column_index), strings.Join(option_list, " ")))
 }
 
 func (w *Tablelist) DeleteColumns(first_column, last_column string) error {
-	return eval(fmt.Sprintf("%v deletecolumns %v %v", w.id, first_column, last_column))
+	return eval(fmt.Sprintf("%v deletecolumns %v %v", w.id, Quote(first_column), Quote(last_column)))
 }
 
 func (w *Tablelist) DeleteColumns2(column_index_list ...string) error {
-	return eval(fmt.Sprintf("%v deletecolumns %v", w.id, strings.Join(column_index_list, " ")))
+	return eval(fmt.Sprintf("%v deletecolumns %v", w.id, strings.Join(QuoteAll(column_index_list), " ")))
 }
 
 // convenience.
@@ -705,16 +708,16 @@ func (w *Tablelist) DeleteAllColumns() error {
 
 // "Returns the integer row index value that corresponds to index."
 func (w *Tablelist) Index(index string) (int, error) {
-	return evalAsInt(fmt.Sprintf("%v index %v", w.id, index))
+	return evalAsInt(fmt.Sprintf("%v index %v", w.id, Quote(index)))
 }
 
 // "Inserts the columns specified by the list columnList just before the column given by columnIndex"
 func (w *Tablelist) InsertColumnList(column_index string, column_list []*TablelistColumn) error {
-	return eval(fmt.Sprintf("%v insertcolumnlist %v {%v}", w.id, column_index, column_triple_string(column_list...)))
+	return eval(fmt.Sprintf("%v insertcolumnlist %v [list %v]", w.id, Quote(column_index), quote_column_triples(column_list...)))
 }
 
 func (w *Tablelist) InsertColumns(column_index string, column_list []*TablelistColumn) error {
-	return eval(fmt.Sprintf("%v insertcolumns %v %v", w.id, column_index, column_triple_string(column_list...)))
+	return eval(fmt.Sprintf("%v insertcolumns %v %v", w.id, Quote(column_index), quote_column_triples(column_list...)))
 }
 
 // convenience. inserts the columns and then configures them.
@@ -773,13 +776,9 @@ func (w *Tablelist) InsertChildren(parent_node_idx any, child_index int, item_li
 
 	child_list := []string{}
 	for _, item := range item_list {
-		row_cell_list := []string{}
-		for _, cell := range item {
-			row_cell_list = append(row_cell_list, fmt.Sprintf("%v", Quote(cell)))
-		}
-		child_list = append(child_list, fmt.Sprintf("{%v}", strings.Join(row_cell_list, " ")))
+		child_list = append(child_list, QuoteList(item))
 	}
-	full_key_list, _ := evalAsStringList(fmt.Sprintf("%v insertchildren %v %v %v", w.id, parent_node_idx_str, child_index, strings.Join(child_list, " ")))
+	full_key_list, _ := evalAsStringList(fmt.Sprintf("%v insertchildren %v %v %v", w.id, Quote(parent_node_idx_str), child_index, strings.Join(child_list, " ")))
 	return full_key_list
 }
 
@@ -816,17 +815,12 @@ func (w *Tablelist) InsertChildList(parent_node_index interface{}, child_index i
 
 	child_list := []string{}
 	for _, item := range item_list {
-		row_cell_list := []string{}
-		for _, val := range item {
-			row_cell_list = append(row_cell_list, fmt.Sprintf("%v", Quote(val)))
-		}
-		if len(row_cell_list) == 0 {
+		if len(item) == 0 {
 			panic("row is empty!")
 		}
-
-		child_list = append(child_list, fmt.Sprintf(`{%v}`, strings.Join(row_cell_list, " ")))
+		child_list = append(child_list, QuoteList(item))
 	}
-	key_list, err := evalAsStringList(fmt.Sprintf("%v insertchildlist {%v} {%v} {%v}", w.id, pidx_str, child_index, strings.Join(child_list, " ")))
+	key_list, err := evalAsStringList(fmt.Sprintf("%v insertchildlist %v %v [list %v]", w.id, Quote(pidx_str), child_index, strings.Join(child_list, " ")))
 	if err != nil {
 		panic(fmt.Sprintf("error inserting rows: %v", err))
 	}
@@ -852,7 +846,7 @@ func (w *Tablelist) Delete(idx1, idx2 int) error {
 
 // delete N specific rows
 func (w *Tablelist) Delete2(idx ...string) error {
-	return eval(fmt.Sprintf("%v delete %v", w.id, strings.Join(idx, " ")))
+	return eval(fmt.Sprintf("%v delete %v", w.id, strings.Join(QuoteAll(idx), " ")))
 }
 
 // delete all rows
@@ -870,19 +864,19 @@ func (w *Tablelist) RefreshSorting(parentNodeIndex int) error {
 
 // fully expands the row at `index`.
 func (w *Tablelist) ExpandFully1(index string) error {
-	return eval(fmt.Sprintf("%v expand {%v} -fully", w.id, index))
+	return eval(fmt.Sprintf("%v expand %v -fully", w.id, Quote(index)))
 }
 
 func (w *Tablelist) ExpandFully2(index_list []string) error {
-	return w.ExpandFully1(strings.Join(index_list, " "))
+	return eval(fmt.Sprintf("%v expand %v -fully", w.id, QuoteList(index_list)))
 }
 
 func (w *Tablelist) ExpandPartly1(index string) error {
-	return eval(fmt.Sprintf("%v expand {%v} -partly", w.id, index))
+	return eval(fmt.Sprintf("%v expand %v -partly", w.id, Quote(index)))
 }
 
 func (w *Tablelist) ExpandPartly2(index_list []string) error {
-	return w.ExpandPartly1(strings.Join(index_list, " "))
+	return eval(fmt.Sprintf("%v expand %v -partly", w.id, QuoteList(index_list)))
 }
 
 // "... expands all top-level rows of a tablelist used as a tree widget, i.e., makes all their children visible."
@@ -899,11 +893,11 @@ func (w *Tablelist) ExpandAllPartly() error {
 }
 
 func (w *Tablelist) CollapseFully1(index string) error {
-	return eval(fmt.Sprintf("%v collapse {%v} -fully", w.id, index))
+	return eval(fmt.Sprintf("%v collapse %v -fully", w.id, Quote(index)))
 }
 
 func (w *Tablelist) CollapseFully2(index_list []string) error {
-	return w.CollapseFully1(strings.Join(index_list, " "))
+	return eval(fmt.Sprintf("%v collapse %v -fully", w.id, QuoteList(index_list)))
 }
 
 // "... collapses all top-level rows of a tablelist used as a tree widget, i.e., elides all their descendants."
@@ -919,17 +913,17 @@ func (w *Tablelist) CollapseAllPartly() error {
 }
 
 func (w *Tablelist) IsExpanded(index string) bool {
-	val, _ := evalAsInt(fmt.Sprintf("%v isexpanded %v", w.id, index))
+	val, _ := evalAsInt(fmt.Sprintf("%v isexpanded %v", w.id, Quote(index)))
 	return val == 1
 }
 
 func (w *Tablelist) ChildCount(node_index string) int {
-	val, _ := evalAsInt(fmt.Sprintf("%v childcount %v", w.id, node_index))
+	val, _ := evalAsInt(fmt.Sprintf("%v childcount %v", w.id, Quote(node_index)))
 	return val
 }
 
 func (w *Tablelist) Activate(index string) error {
-	return eval(fmt.Sprintf("%v activate %v", w.id, index))
+	return eval(fmt.Sprintf("%v activate %v", w.id, Quote(index)))
 }
 
 // tablelist is a mega-widget: its body is a text widget with embedded cell frames.
@@ -951,7 +945,7 @@ func (w *Tablelist) ExpandedKeys() ([]int, error) {
 }
 
 func (w *Tablelist) GetKeys(idx1, idx2 int, option TABLELIST_ROW_STATE) []string {
-	key_list, _ := evalAsStringList(fmt.Sprintf("%v getkeys %v %v %v", w.id, idx1, idx2, option))
+	key_list, _ := evalAsStringList(fmt.Sprintf("%v getkeys %v %v %v", w.id, idx1, idx2, QuoteValue(option)))
 	return key_list
 }
 
@@ -963,17 +957,46 @@ func (w *Tablelist) GetKeys2(idx ...int) []string {
 
 // -- WIDGET COMMAND
 
-func (w *Tablelist) RowCGet(idx int, option string) string {
-	v, _ := evalAsString(fmt.Sprintf("%v rowcget %v %v", w.id, idx, option))
-	return v
+// returns the value of `option`, such as `-background`, for the row at `index`.
+func (w *Tablelist) RowCGet(index string, option string) (string, error) {
+	return evalAsString(fmt.Sprintf("%v rowcget %v %v", w.id, Quote(index), Quote(option)))
+}
+
+// returns the value of `option`, such as `-text`, for the cell at `index`, such as `k3,2`.
+func (w *Tablelist) CellCGet(index string, option string) (string, error) {
+	return evalAsString(fmt.Sprintf("%v cellcget %v %v", w.id, Quote(index), Quote(option)))
+}
+
+// sets options on the cell at `index`. Each key is an option name without the leading dash.
+func (w *Tablelist) CellConfigure(index string, options map[string]string) error {
+	keyvals := []string{}
+	for key, val := range options {
+		keyvals = append(keyvals, QuoteOption(key), Quote(val))
+	}
+	return eval(fmt.Sprintf("%v cellconfigure %v %v", w.id, Quote(index), strings.Join(keyvals, " ")))
+}
+
+// returns the value of `option`, such as `-hide`, for the column at `index`.
+func (w *Tablelist) ColumnCGet(index string, option string) (string, error) {
+	return evalAsString(fmt.Sprintf("%v columncget %v %v", w.id, Quote(index), Quote(option)))
+}
+
+// returns the full keys of the children of the row at `index`.
+func (w *Tablelist) ChildKeys(index string) ([]string, error) {
+	return evalAsStringList(fmt.Sprintf("%v childkeys %v", w.id, Quote(index)))
+}
+
+// returns the index of the column that holds the expand and collapse controls.
+func (w *Tablelist) TreeColumnIndex() (int, error) {
+	return evalAsInt(fmt.Sprintf("%v cget -treecolumn", w.id))
 }
 
 func (w *Tablelist) RowConfigure(idx string, options map[string]string) error {
 	keyvals := []string{}
 	for key, val := range options {
-		keyvals = append(keyvals, fmt.Sprintf("-%v {%v}", key, val))
+		keyvals = append(keyvals, QuoteOption(key), Quote(val))
 	}
-	return eval(fmt.Sprintf("%v rowconfigure %v %v", w.id, idx, strings.Join(keyvals, " ")))
+	return eval(fmt.Sprintf("%v rowconfigure %v %v", w.id, Quote(idx), strings.Join(keyvals, " ")))
 }
 
 // ConfigRowListSpec is a single (row index, option, value) triple for ConfigRowList.
@@ -992,17 +1015,14 @@ func (w *Tablelist) ConfigRowList(specs []ConfigRowListSpec) error {
 	}
 	parts := make([]string, 0, len(specs)*3)
 	for _, s := range specs {
-		parts = append(parts, s.Index, "-"+s.Option, fmt.Sprintf("{%v}", s.Value))
+		parts = append(parts, s.Index, "-"+s.Option, s.Value)
 	}
-	return eval(fmt.Sprintf("%v configrowlist {%v}", w.id, strings.Join(parts, " ")))
+	return eval(fmt.Sprintf("%v configrowlist %v", w.id, QuoteList(parts)))
 }
 
 func (w *Tablelist) RowConfigureText(idx string, text []string) error {
-	keyvals := []string{}
-	for _, val := range text {
-		keyvals = append(keyvals, fmt.Sprintf("{%v}", val))
-	}
-	return eval(fmt.Sprintf("%v rowconfigure %v -text {%v}", w.id, idx, strings.Join(keyvals, " ")))
+	setObjTextList("atk_tmp_row_text", text)
+	return eval(fmt.Sprintf("%v rowconfigure %v -text $atk_tmp_row_text", w.id, Quote(idx)))
 }
 
 /*
@@ -1021,34 +1041,33 @@ func (w *Tablelist) Get2(idx ...int) []string {
 
 // "... returns a list whose elements are all of the tablelist items (i.e., row contents) between firstIndex and lastIndex, inclusive."
 func (w *Tablelist) Get(idx1, idx2 string, state TABLELIST_ROW_STATE) []string {
-	rows, _ := evalAsStringList(fmt.Sprintf("%v get %v %v %v", w.id, idx1, idx2, state))
+	rows, _ := evalAsStringList(fmt.Sprintf("%v get %v %v %v", w.id, Quote(idx1), Quote(idx2), QuoteValue(state)))
 	return rows
 }
 
 // "... returns a list whose elements are all of the tablelist elements (i.e., cell contents) between firstCell and lastCell, inclusive."
 func (w *Tablelist) GetCells(idx1, idx2 string, state TABLELIST_ROW_STATE) []string {
-	cells, _ := evalAsStringList(fmt.Sprintf("%v getcells %v %v %v", w.id, idx1, idx2, state))
+	cells, _ := evalAsStringList(fmt.Sprintf("%v getcells %v %v %v", w.id, Quote(idx1), Quote(idx2), QuoteValue(state)))
 	return cells
 }
 
 // "... returns a list whose elements are all of the tablelist elements (i.e., cell contents) between firstCell and lastCell, inclusive."
 func (w *Tablelist) GetCells2(idx []string) []string {
-	idx_str := strings.Join(idx, " ")
-	cells, _ := evalAsStringList(fmt.Sprintf("%v getcells {%v}", w.id, idx_str))
+	cells, _ := evalAsStringList(fmt.Sprintf("%v getcells %v", w.id, QuoteList(idx)))
 	return cells
 }
 
 // "Each item of a tablelist widget has a unique sequence number that remains unchanged until the item is deleted,
 // thus acting as a key that uniquely identifies the item even if the latter's position (i.e., numerical row index) changes."
 func (w *Tablelist) GetFullKeys(idx1, idx2 string) []string {
-	key_list, _ := evalAsStringList(fmt.Sprintf("%v getfullkeys %v %v %v", w.id, idx1, idx2, TABLELIST_ROW_STATE_ALL))
+	key_list, _ := evalAsStringList(fmt.Sprintf("%v getfullkeys %v %v %v", w.id, Quote(idx1), Quote(idx2), TABLELIST_ROW_STATE_ALL))
 	return key_list
 }
 
 // "Each item of a tablelist widget has a unique sequence number that remains unchanged until the item is deleted,
 // thus acting as a key that uniquely identifies the item even if the latter's position (i.e., numerical row index) changes."
 func (w *Tablelist) GetFullKeys2(idx string) string {
-	key_list, _ := evalAsString(fmt.Sprintf("%v getfullkeys %v", w.id, idx))
+	key_list, _ := evalAsString(fmt.Sprintf("%v getfullkeys %v", w.id, Quote(idx)))
 	return key_list
 }
 
@@ -1056,7 +1075,7 @@ func (w *Tablelist) GetFullKeys2(idx string) string {
 // thus acting as a key that uniquely identifies the item even if the latter's position (i.e., numerical row index) changes."
 // UNTESTED
 func (w *Tablelist) GetFullKeys3(idx ...string) []string {
-	key_list, _ := evalAsStringList(fmt.Sprintf("%v getfullkeys {%v}", w.id, strings.Join(idx, " ")))
+	key_list, _ := evalAsStringList(fmt.Sprintf("%v getfullkeys %v", w.id, QuoteList(idx)))
 	return key_list
 }
 
@@ -1077,7 +1096,7 @@ func (w *Tablelist) OnItemExpanded(fn func(fullkey string)) error {
 
 // "Returns a list containing the numerical indices of all of the items in the tablelist that contain at least one selected element."
 func (w *Tablelist) CurSelection(state TABLELIST_ROW_STATE) []int {
-	idx_list, _ := evalAsIntList(fmt.Sprintf("%v curselection %v", w.id, state))
+	idx_list, _ := evalAsIntList(fmt.Sprintf("%v curselection %v", w.id, QuoteValue(state)))
 	return idx_list
 }
 
@@ -1109,17 +1128,23 @@ func (w *Tablelist) NearestCell(x int, y int) string {
 }
 
 func (w *Tablelist) SelectionClear(idx string) error {
-	_, err := evalAsString(fmt.Sprintf("%v selection clear %v", w.id, idx))
+	_, err := evalAsString(fmt.Sprintf("%v selection clear %v", w.id, Quote(idx)))
+	return err
+}
+
+// clears the selection of the rows from `first` to `last`, inclusive.
+func (w *Tablelist) SelectionClearRange(first string, last string) error {
+	_, err := evalAsString(fmt.Sprintf("%v selection clear %v %v", w.id, Quote(first), Quote(last)))
 	return err
 }
 
 func (w *Tablelist) SelectionSet(idx string) error {
-	_, err := evalAsString(fmt.Sprintf("%v selection set %v", w.id, idx))
+	_, err := evalAsString(fmt.Sprintf("%v selection set %v", w.id, Quote(idx)))
 	return err
 }
 
 func (w *Tablelist) SelectionIncludes(idx string) bool {
-	val, _ := evalAsInt(fmt.Sprintf("%v selection includes %v", w.id, idx))
+	val, _ := evalAsInt(fmt.Sprintf("%v selection includes %v", w.id, Quote(idx)))
 	return val == 1
 }
 
@@ -1142,14 +1167,12 @@ func (w *Tablelist) ToggleColumnHide2(column_index_list []int) error {
 }
 
 func (w *Tablelist) ToggleRowHide(idx1, idx2 string) error {
-	_, err := evalAsString(fmt.Sprintf("%v togglerowhide %v %v", w.id, idx1, idx2))
+	_, err := evalAsString(fmt.Sprintf("%v togglerowhide %v %v", w.id, Quote(idx1), Quote(idx2)))
 	return err
 }
 
 func (w *Tablelist) ToggleRowHide2(idx []string) error {
-	idx_str := strings.Join(idx, " ")
-	fmt.Println(fmt.Sprintf("%v togglerowhide {%v}", w.id, idx_str))
-	_, err := evalAsString(fmt.Sprintf("%v togglerowhide {%v}", w.id, idx_str))
+	_, err := evalAsString(fmt.Sprintf("%v togglerowhide %v", w.id, QuoteList(idx)))
 	return err
 }
 
@@ -1187,5 +1210,9 @@ func (w *Tablelist) OnDoubleClickedItem(fn func(full_key string)) error {
 // ---
 
 func (w *Tablelist) BindEvent(event string, fn func(event *Event)) error {
-	return BindEvent(fmt.Sprintf("[%v bodytag]", w.id), event, fn)
+	tag, err := evalAsString(fmt.Sprintf("%v bodytag", w.id))
+	if err != nil {
+		return err
+	}
+	return BindEvent(tag, event, fn)
 }
