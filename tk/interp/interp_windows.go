@@ -146,6 +146,7 @@ func MainLoop(fn func()) {
 
 type Interp struct {
 	interp        *Tcl_Interp
+	thread        *Tcl_ThreadId // the OS thread that created the interpreter
 	supportTk86   bool
 	FnDebugHandle func(string)
 	FnErrorHandle func(error)
@@ -160,7 +161,12 @@ func NewInterp() (*Interp, error) {
 	if interp == nil {
 		return nil, errors.New("Tcl_CreateInterp failed")
 	}
-	return &Interp{interp: interp, supportTk86: false}, nil
+	return &Interp{interp: interp, thread: Tcl_GetCurrentThread(), supportTk86: false}, nil
+}
+
+// returns `true` when the calling OS thread is not the one that created the interpreter.
+func (p *Interp) wrong_thread() bool {
+	return Tcl_GetCurrentThread() != p.thread
 }
 
 func (p *Interp) SupportTk86() bool {
@@ -168,6 +174,9 @@ func (p *Interp) SupportTk86() bool {
 }
 
 func (p *Interp) InitTcl(tcl_library string) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	if tcl_library != "" {
 		p.SetStringVar("tcl_library", tcl_library, true)
 	}
@@ -179,6 +188,9 @@ func (p *Interp) InitTcl(tcl_library string) error {
 }
 
 func (p *Interp) InitTk(tk_library string) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	err := modtk86t.Load()
 	if err != nil {
 		return err
@@ -226,6 +238,12 @@ func (p *Interp) GetListObjResult() *ListObj {
 // Unsafe: Tcl runs `script` as written, so text from outside the program in it can run commands.
 // Callers place such text in the script only through `Quote`, or pass it in a variable.
 func (p *Interp) UnsafeEval(script string) error {
+	if p.wrong_thread() {
+		if p.FnErrorHandle != nil {
+			p.FnErrorHandle(ErrWrongThread)
+		}
+		return ErrWrongThread
+	}
 	script = TclText(script)
 	s, err := syscall.BytePtrFromString(script)
 	if err != nil {
@@ -285,6 +303,9 @@ func _go_tcl_actiono_delete_proc(id uintptr) int {
 
 // Tcl_Command Tcl_CreateObjCommand(*Tcl_Interp *interp, const char *cmdName, Tcl_ObjCmdProc *proc, ClientData clientData, Tcl_CmdDeleteProc *deleteProc);
 func (p *Interp) CreateCommand(name string, fn func([]string) (string, error)) (uintptr, error) {
+	if p.wrong_thread() {
+		return 0, ErrWrongThread
+	}
 	s, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return 0, err
@@ -303,6 +324,9 @@ func (p *Interp) InvokeCommand(id uintptr, args []string) (string, error) {
 }
 
 func (p *Interp) CreateAction(name string, action func([]string)) (uintptr, error) {
+	if p.wrong_thread() {
+		return 0, ErrWrongThread
+	}
 	s, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return 0, err
@@ -329,6 +353,9 @@ const (
 )
 
 func (p *Interp) GetVar(name string, global bool) *Obj {
+	if p.wrong_thread() {
+		return nil
+	}
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return nil
@@ -349,12 +376,18 @@ func (p *Interp) GetList(name string, global bool) *ListObj {
 }
 
 func (p *Interp) SetStringList(name string, list []string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	obj := NewListObj(p)
 	obj.AppendStringList(list)
 	return p.SetVarObj(name, (*Obj)(obj), global)
 }
 
 func (p *Interp) AppendStringListList(name string, list []string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err
@@ -372,6 +405,9 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 }
 
 func (p *Interp) AppendStringList(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
@@ -393,6 +429,9 @@ func (p *Interp) AppendStringList(name string, value string, global bool) error 
 }
 
 func (p *Interp) SetVarObj(name string, obj *Obj, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	if obj == nil {
 		return os.ErrInvalid
 	}
@@ -416,6 +455,9 @@ func (p *Interp) SetVarListObj(name string, obj *ListObj, global bool) error {
 }
 
 func (p *Interp) SetStringVar(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
@@ -437,6 +479,9 @@ func (p *Interp) SetStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) AppendStringVar(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
@@ -458,6 +503,9 @@ func (p *Interp) AppendStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) UnsetVar(name string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	cname, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return err

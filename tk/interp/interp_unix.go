@@ -163,6 +163,7 @@ func MainLoop(fn func()) {
 
 type Interp struct {
 	interp        *C.Tcl_Interp
+	thread        C.Tcl_ThreadId // the OS thread that created the interpreter
 	supportTk86   bool
 	FnDebugHandle func(string)
 	FnErrorHandle func(error)
@@ -173,7 +174,12 @@ func NewInterp() (*Interp, error) {
 	if interp == nil {
 		return nil, errors.New("Tcl_CreateInterp failed")
 	}
-	return &Interp{interp: interp, supportTk86: false}, nil
+	return &Interp{interp: interp, thread: C.Tcl_GetCurrentThread(), supportTk86: false}, nil
+}
+
+// returns `true` when the calling OS thread is not the one that created the interpreter.
+func (p *Interp) wrong_thread() bool {
+	return C.Tcl_GetCurrentThread() != p.thread
 }
 
 func (p *Interp) SupportTk86() bool {
@@ -181,6 +187,9 @@ func (p *Interp) SupportTk86() bool {
 }
 
 func (p *Interp) InitTcl(tcl_library string) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	if tcl_library != "" {
 		p.SetStringVar("tcl_library", tcl_library, true)
 	}
@@ -192,6 +201,9 @@ func (p *Interp) InitTcl(tcl_library string) error {
 }
 
 func (p *Interp) InitTk(tk_library string) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	if tk_library != "" {
 		p.SetStringVar("tk_library", tk_library, true)
 	}
@@ -224,6 +236,12 @@ func (p *Interp) GetListObjResult() *ListObj {
 // Unsafe: Tcl runs `script` as written, so text from outside the program in it can run commands.
 // Callers place such text in the script only through `Quote`, or pass it in a variable.
 func (p *Interp) UnsafeEval(script string) error {
+	if p.wrong_thread() {
+		if p.FnErrorHandle != nil {
+			p.FnErrorHandle(ErrWrongThread)
+		}
+		return ErrWrongThread
+	}
 	script = TclText(script)
 	if p.FnDebugHandle != nil {
 		p.FnDebugHandle(script)
@@ -241,6 +259,9 @@ func (p *Interp) UnsafeEval(script string) error {
 }
 
 func (p *Interp) CreateCommand(name string, fn func([]string) (string, error)) (uintptr, error) {
+	if p.wrong_thread() {
+		return 0, ErrWrongThread
+	}
 	cs := C.CString(name)
 	defer C.free(unsafe.Pointer(cs))
 
@@ -258,6 +279,9 @@ func (p *Interp) InvokeCommand(id uintptr, args []string) (string, error) {
 }
 
 func (p *Interp) CreateAction(name string, fn func([]string)) (uintptr, error) {
+	if p.wrong_thread() {
+		return 0, ErrWrongThread
+	}
 	cs := C.CString(name)
 	defer C.free(unsafe.Pointer(cs))
 
@@ -275,6 +299,9 @@ func (p *Interp) InvokeAction(id uintptr, args []string) error {
 }
 
 func (p *Interp) GetVar(name string, global bool) *Obj {
+	if p.wrong_thread() {
+		return nil
+	}
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	var flag C.int = C.TCL_LEAVE_ERR_MSG
@@ -293,12 +320,18 @@ func (p *Interp) GetList(name string, global bool) *ListObj {
 }
 
 func (p *Interp) SetStringList(name string, list []string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	obj := NewListObj(p)
 	obj.AppendStringList(list)
 	return p.SetVarObj(name, (*Obj)(obj), global)
 }
 
 func (p *Interp) AppendStringListList(name string, list []string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	var flag C.int = C.TCL_LEAVE_ERR_MSG | C.TCL_APPEND_VALUE | C.TCL_LIST_ELEMENT
@@ -315,6 +348,9 @@ func (p *Interp) AppendStringListList(name string, list []string, global bool) e
 }
 
 func (p *Interp) AppendStringList(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
@@ -332,6 +368,9 @@ func (p *Interp) AppendStringList(name string, value string, global bool) error 
 }
 
 func (p *Interp) SetVarObj(name string, obj *Obj, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	if obj == nil {
 		return os.ErrInvalid
 	}
@@ -353,6 +392,9 @@ func (p *Interp) SetVarListObj(name string, obj *ListObj, global bool) error {
 }
 
 func (p *Interp) SetStringVar(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
@@ -370,6 +412,9 @@ func (p *Interp) SetStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) AppendStringVar(name string, value string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	value = TclText(value)
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
@@ -387,6 +432,9 @@ func (p *Interp) AppendStringVar(name string, value string, global bool) error {
 }
 
 func (p *Interp) UnsetVar(name string, global bool) error {
+	if p.wrong_thread() {
+		return ErrWrongThread
+	}
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	var flag C.int = C.TCL_LEAVE_ERR_MSG

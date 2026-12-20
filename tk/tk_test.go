@@ -9,18 +9,6 @@ import (
 	"time"
 )
 
-func init() {
-	err := Init()
-	if err != nil {
-		panic(err)
-	}
-	fnErrorHandle = func(err error) {
-		panic(err)
-	}
-	fmt.Println("TkVersion", TkVersion())
-	fmt.Println("TkLibrary", TkLibrary())
-}
-
 var (
 	allTestMap = make(map[string]func(*testing.T))
 )
@@ -29,8 +17,16 @@ func registerTest(name string, fn func(*testing.T)) {
 	allTestMap[name] = fn
 }
 
+// runs every registered test inside the Tk main loop. `MainLoop` locks the OS thread
+// before it creates the interpreter, as Tcl state belongs to the creating thread.
 func TestMain(t *testing.T) {
 	MainLoop(func() {
+		fnErrorHandle = func(err error) {
+			panic(err)
+		}
+		fmt.Println("TkVersion", TkVersion())
+		fmt.Println("TkLibrary", TkLibrary())
+
 		t.Log("sub test", "RootWindow")
 		testRootWindow(t)
 

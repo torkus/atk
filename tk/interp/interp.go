@@ -29,6 +29,10 @@ const (
 	TCL_ALL_EVENTS    = ^TCL_DONT_WAIT
 )
 
+// returned when an interpreter is used from an OS thread other than the one that created
+// it. Tcl keeps its state per thread, and such a call can fail or crash the process.
+var ErrWrongThread = errors.New("tcl interpreter used from a thread other than the one that created it")
+
 var (
 	globalCommandMap = NewCommandMap()
 	globalActionMap  = NewActionMap()

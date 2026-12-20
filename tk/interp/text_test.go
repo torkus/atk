@@ -2,30 +2,66 @@ package interp
 
 import (
 	"math/rand"
+	"runtime"
 	"sync"
 	"testing"
 )
 
-// a Tcl-only interpreter of its own: other tests in this package destroy the shared one.
-var text_interp = sync.OnceValue(func() *Interp {
-	p, err := NewInterp()
-	if err != nil {
-		panic(err)
-	}
-	if err := p.InitTcl(""); err != nil {
-		panic(err)
-	}
-	return p
+// a goroutine locked to one OS thread that owns a Tcl-only interpreter, as Tcl state belongs
+// to the thread that creates it. It runs closures sent to `work`, which never call `t`.
+type tcl_thread struct {
+	interp *Interp
+	work   chan func()
+}
+
+// the text tests' interpreter: other tests in this package destroy the shared one.
+var text_thread = sync.OnceValue(func() *tcl_thread {
+	th := &tcl_thread{work: make(chan func())}
+	ready := make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		p, err := NewInterp()
+		if err != nil {
+			panic(err)
+		}
+		if err := p.InitTcl(""); err != nil {
+			panic(err)
+		}
+		th.interp = p
+		close(ready)
+		for fn := range th.work {
+			fn()
+		}
+	}()
+	<-ready
+	return th
 })
+
+// returns the result of `fn` called on the text tests' interpreter, on its thread.
+func on_text_thread[T any](fn func(p *Interp) T) T {
+	th := text_thread()
+	done := make(chan T)
+	th.work <- func() { done <- fn(th.interp) }
+	return <-done
+}
+
+// a value and the error that came with it.
+type result[T any] struct {
+	value T
+	err   error
+}
 
 // evaluates `set x <Quote(s)>` and returns the value of `x`.
 func quote_round_trip(t *testing.T, s string) string {
 	t.Helper()
-	actual, err := text_interp().UnsafeEvalAsString("set ::atk_quote_test " + Quote(s))
-	if err != nil {
-		t.Fatalf("Quote(%q) = %s did not evaluate: %v", s, Quote(s), err)
+	actual := on_text_thread(func(p *Interp) result[string] {
+		v, err := p.UnsafeEvalAsString("set ::atk_quote_test " + Quote(s))
+		return result[string]{v, err}
+	})
+	if actual.err != nil {
+		t.Fatalf("Quote(%q) = %s did not evaluate: %v", s, Quote(s), actual.err)
 	}
-	return actual
+	return actual.value
 }
 
 func TestTclText(t *testing.T) {
@@ -70,10 +106,14 @@ func TestQuoteMetacharacters(t *testing.T) {
 			t.Errorf("Quote round trip of %q gave %q", given, actual)
 		}
 	}
-	if _, err := text_interp().UnsafeEvalAsString("info exists ::pwned"); err != nil {
-		t.Fatal(err)
+	exists := on_text_thread(func(p *Interp) result[string] {
+		v, err := p.UnsafeEvalAsString("info exists ::pwned")
+		return result[string]{v, err}
+	})
+	if exists.err != nil {
+		t.Fatal(exists.err)
 	}
-	if exists, _ := text_interp().UnsafeEvalAsString("info exists ::pwned"); exists != "0" {
+	if exists.value != "0" {
 		t.Fatal("a quoted value was evaluated: ::pwned exists")
 	}
 }
@@ -116,18 +156,57 @@ func FuzzQuote(f *testing.F) {
 func TestSetStringVarInvalidUTF8(t *testing.T) {
 	given := "caf\xe9\x00x"
 	expected := "caf��x"
-	if err := text_interp().SetStringVar("atk_text_test", given, true); err != nil {
-		t.Fatal(err)
+	actual := on_text_thread(func(p *Interp) result[string] {
+		err := p.SetStringVar("atk_text_test", given, true)
+		return result[string]{p.GetStringVar("atk_text_test", true), err}
+	})
+	if actual.err != nil {
+		t.Fatal(actual.err)
 	}
-	actual := text_interp().GetStringVar("atk_text_test", true)
-	if actual != expected {
-		t.Fatalf("expected %q, got %q", expected, actual)
+	if actual.value != expected {
+		t.Fatalf("expected %q, got %q", expected, actual.value)
 	}
-	if err := text_interp().SetStringList("atk_list_test", []string{given, "b"}, true); err != nil {
-		t.Fatal(err)
+	list := on_text_thread(func(p *Interp) result[[]string] {
+		err := p.SetStringList("atk_list_test", []string{given, "b"}, true)
+		return result[[]string]{p.GetList("atk_list_test", true).ToStringList(), err}
+	})
+	if list.err != nil {
+		t.Fatal(list.err)
 	}
-	list := text_interp().GetList("atk_list_test", true).ToStringList()
-	if len(list) != 2 || list[0] != expected {
-		t.Fatalf("expected [%q b], got %q", expected, list)
+	if len(list.value) != 2 || list.value[0] != expected {
+		t.Fatalf("expected [%q b], got %q", expected, list.value)
+	}
+}
+
+// an interpreter used from a thread other than the one that created it refuses the call
+// with `ErrWrongThread`, where Tcl would otherwise fail or crash.
+func TestWrongThreadRefused(t *testing.T) {
+	runtime.LockOSThread() // keeps this test on a thread other than the interpreter's
+	defer runtime.UnlockOSThread()
+	p := text_thread().interp
+
+	if err := p.UnsafeEval("set x 1"); err != ErrWrongThread {
+		t.Errorf("UnsafeEval: expected ErrWrongThread, got %v", err)
+	}
+	if err := p.SetStringVar("x", "1", true); err != ErrWrongThread {
+		t.Errorf("SetStringVar: expected ErrWrongThread, got %v", err)
+	}
+	if err := p.SetStringList("x", []string{"1"}, true); err != ErrWrongThread {
+		t.Errorf("SetStringList: expected ErrWrongThread, got %v", err)
+	}
+	if _, err := p.CreateCommand("atk_wrong_thread", func([]string) (string, error) { return "", nil }); err != ErrWrongThread {
+		t.Errorf("CreateCommand: expected ErrWrongThread, got %v", err)
+	}
+	if obj := p.GetVar("x", true); obj != nil {
+		t.Errorf("GetVar: expected nil, got %v", obj.ToString())
+	}
+
+	expected := "1"
+	actual := on_text_thread(func(p *Interp) result[string] {
+		v, err := p.UnsafeEvalAsString("set x 1")
+		return result[string]{v, err}
+	})
+	if actual.err != nil || actual.value != expected {
+		t.Errorf("on its own thread: expected %q, got %q, %v", expected, actual.value, actual.err)
 	}
 }

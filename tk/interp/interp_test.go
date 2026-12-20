@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,11 +17,17 @@ var (
 	interp *Interp
 )
 
-func init() {
+// creates the shared interpreter and runs each test that uses it, all on one locked OS
+// thread, as Tcl state belongs to the thread that creates the interpreter.
+// `testTkSync` runs last, as it destroys the interpreter.
+func TestInterpOnItsThread(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	var err error
 	interp, err = NewInterp()
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
 	err = interp.InitTcl("")
 	if err != nil {
@@ -32,9 +39,16 @@ func init() {
 		log.Println(err)
 	}
 	fmt.Println("tk version", interp.TkPatchLevel())
+
+	testInterp(t)
+	testVar(t)
+	testCommand(t)
+	testObj(t)
+	testPhoto(t)
+	testTkSync(t)
 }
 
-func TestInterp(t *testing.T) {
+func testInterp(t *testing.T) {
 	a, err := interp.UnsafeEvalAsString("set a {hello world}\nset a")
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +79,7 @@ func TestInterp(t *testing.T) {
 	}
 }
 
-func TestVar(t *testing.T) {
+func testVar(t *testing.T) {
 	var err error
 	err = interp.SetStringVar("a", "$hello world {", true)
 	if err != nil {
@@ -130,7 +144,7 @@ func TestVar(t *testing.T) {
 	}
 }
 
-func TestCommand(t *testing.T) {
+func testCommand(t *testing.T) {
 	interp.CreateCommand("go::join", func(args []string) (string, error) {
 		return strings.Join(args, ","), nil
 	})
@@ -172,7 +186,7 @@ func TestCommand(t *testing.T) {
 	}
 }
 
-func TestObj(t *testing.T) {
+func testObj(t *testing.T) {
 	if NewStringObj("string", interp).ToString() != "string" {
 		t.Fatal("string obj")
 	}
@@ -202,7 +216,7 @@ func TestObj(t *testing.T) {
 	}
 }
 
-func TestPhoto(t *testing.T) {
+func testPhoto(t *testing.T) {
 	err := interp.UnsafeEval("image create photo myimg -file $tk_library/images/pwrdLogo200.gif")
 	if err != nil {
 		t.Log("skip test photo", err)
@@ -246,7 +260,7 @@ func TestPhoto(t *testing.T) {
 	}
 }
 
-func TestTkSync(t *testing.T) {
+func testTkSync(t *testing.T) {
 	MainLoop(func() {
 		go func() {
 			fmt.Println("run tk mainloop wait 1 sec async destroy")
