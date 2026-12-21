@@ -4,6 +4,7 @@ package tk
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -133,6 +134,19 @@ func CreateWidgetInfo(iid string, typ WidgetType, theme bool, attributes []*Widg
 	return &WidgetInfo{typ, typName, isttk, meta}
 }
 
+// a Tk window path built only from characters with no meaning in a Tcl script.
+// atk makes widget ids of this form, see `makeNamedWidgetId`:
+//
+//	"."                        matches
+//	".atk_frame1.atk_button2"  matches
+//	".x;exec"                  does not
+var window_path_regexp = regexp.MustCompile(`^(\.|(\.[A-Za-z0-9_]+)+)$`)
+
+// returns `true` when `id` is a Tk window path that is safe to place in a script unquoted.
+func valid_window_path(id string) bool {
+	return window_path_regexp.MatchString(id)
+}
+
 func findClassById(id string) string {
 	if id == "." {
 		return "Toplevel"
@@ -144,8 +158,11 @@ func findClassById(id string) string {
 	return s
 }
 
+// returns the type of the existing Tk window `id`, or nil.
+// an id that is not a window path atk could have made returns nil, so `Attach` never stores
+// text that would change a script.
 func FindWidgetInfo(id string) *WidgetInfo {
-	if id == "" {
+	if !valid_window_path(id) {
 		return nil
 	}
 	class := findClassById(id)

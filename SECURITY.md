@@ -33,7 +33,7 @@ A value is safe when it passes through a `Quote*` or `quote_*` function, a varia
 - `String` and `Error` methods, which format text for a person
 - the functions in `audit_allowed`, each with its reason
 
-`tk/script_safety_test.go` checks the escaping with text that changes a script when placed in it
+`tk/script_safety_test.go` and `tk/script_safety_more_test.go` check the escaping with text that changes a script when placed in it
 unescaped, such as `x}} ; set ::pwned 1 ;#`. Each check either records the exact arguments a
 Tcl command receives or reads the value back from a real widget.
 
@@ -44,8 +44,9 @@ maximising a window is then skipped.
 
 - A value read back from Tcl, such as the result of `evalAsString`, is not tracked. Placing it
   in a second script needs the same quoting as any other text.
-- Any `id` field is trusted as an atk-generated id. `Attach(id)` stores the caller's text in
-  that field, so it must be given ids that atk or Tk made.
+- Any `id` field is trusted as an atk-generated id. atk makes widget ids from fixed names and
+  counters. `Attach(id)` stores the caller's text in that field only when it is a Tk window
+  path of letters, digits and `_` (`valid_window_path`), so it cannot hold script.
 - Package `tk/interp` is not audited by the test. It was reviewed by hand: `InitTcl` and
   `InitTk` set the library paths through variables, and the only other scripts it evaluates
   are the caller's, through `UnsafeEval*`.

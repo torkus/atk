@@ -1,10 +1,13 @@
 package interp
 
 import (
+	"errors"
 	"math/rand"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 // a goroutine locked to one OS thread that owns a Tcl-only interpreter, as Tcl state belongs
@@ -175,6 +178,27 @@ func TestSetStringVarInvalidUTF8(t *testing.T) {
 	}
 	if len(list.value) != 2 || list.value[0] != expected {
 		t.Fatalf("expected [%q b], got %q", expected, list.value)
+	}
+}
+
+// the error text of a failed Go command reaches Tcl as valid UTF-8 with no NUL.
+func TestCommandErrorInvalidUTF8(t *testing.T) {
+	expected := "caf��x"
+	actual := on_text_thread(func(p *Interp) result[string] {
+		_, err := p.CreateCommand("atk_failing_command", func([]string) (string, error) {
+			return "", errors.New("caf\xe9\x00x")
+		})
+		if err != nil {
+			return result[string]{"", err}
+		}
+		v, err := p.UnsafeEvalAsString(`catch atk_failing_command ::atk_error_test; set ::atk_error_test`)
+		return result[string]{v, err}
+	})
+	if actual.err != nil {
+		t.Fatal(actual.err)
+	}
+	if !utf8.ValidString(actual.value) || !strings.Contains(actual.value, expected) {
+		t.Fatalf("expected valid UTF-8 holding %q, got %q", expected, actual.value)
 	}
 }
 
